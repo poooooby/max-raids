@@ -417,6 +417,28 @@ return function(mod, deps)
     end
   end
 
+  -- A Dynamaxed Pokemon's own max HP changes: a form with HP of its own (Zygarde's Complete Forme at
+  -- half HP). WoobleDex works that out on the Pokemon's own numbers and hands them back here to be
+  -- Dynamaxed again (its exports.battle.setHpScaler; without it the form's HP was lost under the
+  -- Dynamax, whose max is the bigger).
+  function Dm.rebase(rec, newMax, newHp)
+    if not rec or rec.done or not rec.mon then return false end
+    rec.baseMax = max(1, floor(tonumber(newMax) or rec.baseMax))
+    rec.mon.hp, rec.mon.maxHp = R.up(tonumber(newHp) or 0, rec.baseMax, rec.mult)
+    rec.dynMax = rec.mon.maxHp
+    local v = rec.id ~= nil and Dm.vis[rec.id] or nil
+    if v then v.dynMax, v.baseMax = rec.dynMax, rec.baseMax end
+    return true
+  end
+  -- what WoobleDex asks of a battler: its own max HP and HP under the Dynamax, and the way to set
+  -- them; nothing for one that is not Dynamaxed
+  function Dm.hpScale(b)
+    local rec = type(b) == "table" and b.__mrDmax or nil
+    if not rec or rec.done or not rec.mon then return nil end
+    return rec.baseMax, R.down(rec.mon.hp, rec.dynMax, rec.baseMax),
+      function(newMax, newHp) return Dm.rebase(rec, newMax, newHp) end
+  end
+
   -- the Dynamax action (its own action, before the first move): its words and look, the HP
   local function dynamaxAction(user, ad, st, out)
     out = out or {}
@@ -741,6 +763,9 @@ return function(mod, deps)
       warn("dynamax: the engine's battle was not found; Dynamax stays off")
       return false
     end
+    -- (a form with HP of its own, while Dynamaxed: WoobleDex asks this copy, the newest)
+    local Bx = bx()
+    if Bx and Bx.setHpScaler then pcall(Bx.setHpScaler, Dm.hpScale) end
     if E.Engine.__mrDmax then Dm.installed = true return true end
     E.Engine.__mrDmax = true
     Dm.installed = true
