@@ -478,9 +478,30 @@ local function body(game, log)
   log("  Max Moves: " .. table.concat(names, ", "))
   check(names[1] == "G-MAX WILDFIRE" and names[3] == "MAX GUARD" and names[4] == "MAX AIRSTREAM",
     "Flamethrower -> G-Max Wildfire, Growl -> Max Guard, Wing Attack -> Max Airstream")
-  -- (OmniUI's move cards: the Max Moves in the Pokemon's place, each with its own power, for its draw)
+  -- (OmniUI's move cards: the Max Moves, each with its own power - our card provider on an OmniUI with
+  -- one, else the Max Moves in the Pokemon's place for its draw)
   log("  OmniUI's overlay: " .. tostring(Tt.dmaxUi.omniOn()))
-  if Tt.dmaxUi.omniOn() then
+  local omniSt = Tt.dmaxUi.omniOn() and Tt.dmaxUi.omniState() or nil
+  if omniSt and omniSt.cards then
+    local mon = st.player.mon
+    local m1 = mon.moves[1]
+    local okMD, MD = pcall(require, "mods.omni_ui.core.MoveDatabase")
+    local seen = {}
+    for i = 1, 4 do
+      local c = Tt.dmaxUi.omniCard(nil, i)
+      local cat = c and okMD and MD.getCategory(c.id, MD.getMoveDef(c.id, c, game), game) or "?"
+      seen[i] = c
+      log(("  OmniUI card %d: %s, %s, power %s, %s"):format(i, c and c.name or "-", c and c.id or "-",
+        tostring(c and c.power), tostring(cat)))
+    end
+    local c1, c3 = seen[1], seen[3]
+    check(c1 and c1.name:upper() == "G-MAX WILDFIRE" and (c1.power or 0) > 100 and mon.moves[1] == m1,
+      "OmniUI: its card provider gives G-Max Wildfire at its own power, the Pokemon's moves untouched")
+    local cat3 = c3 and okMD and MD.getCategory(c3.id, MD.getMoveDef(c3.id, c3, game), game)
+    check(c3 and c3.name:upper() == "MAX GUARD" and c3.type == "NORMAL" and cat3 == "STATUS",
+      "OmniUI: Max Guard a Normal status card (its category provider)")
+    check(Tt.dmaxUi.omniSwapIn() == false, "OmniUI: nothing swapped in with its card provider")
+  elseif omniSt then
     local mon = st.player.mon
     local m1 = mon.moves[1]
     local swapped = Tt.dmaxUi.omniSwapIn()
@@ -492,6 +513,16 @@ local function body(game, log)
   end
   U.wait(20)
   shot("d01_moves_dynamax")
+  if omniSt and omniSt.widget then
+    local L = omniSt.layout
+    local r1 = L and L.moveRects and L.moveRects[1]
+    local P = Tt.dmaxUi.buttonPlace()
+    log(("  OmniUI's layout: deck %s, card 1 %s; the button at %s,%s"):format(
+      L and L.deck and ("%d,%d %dx%d"):format(L.deck.x, L.deck.y, L.deck.w, L.deck.h) or "none",
+      r1 and ("%d,%d"):format(r1.x, r1.y) or "none", tostring(P.ox), tostring(P.oy)))
+    check(r1 ~= nil and P.omni and P.ox + P.w <= r1.x and P.oy >= L.deck.y,
+      "OmniUI: the button placed from its layout, left of its move cards")
+  end
   boxLog("before")
   U.tap(game, "start")
   U.wait(6)
@@ -518,11 +549,14 @@ local function body(game, log)
     { SM.HOLD, "s10_hold" } }
   local nextMark, sceneFrames, sceneHeld = 1, 0, false
   local grownShot, giantSeen = false, false
+  local okBR, BR = pcall(require, "mods.omni_ui.renderers.BattleRenderer")
+  local chromePaused = false
   for _ = 1, 4000 do
     local v = Dm.vis[0]
     if UI.sceneOn() and UI.sceneT() then
       sceneFrames = sceneFrames + 1
       local t = UI.sceneT()
+      if okBR and BR.paused then chromePaused = true end
       if t > SM.SLIDE and t < SM.OUT and require("src.core.game3.battle.anim").busy() then sceneHeld = true end
       if nextMark <= #marks and t >= marks[nextMark][1] then
         shot(marks[nextMark][2])
@@ -542,6 +576,9 @@ local function body(game, log)
   check((UI.sceneSes or 0) >= 8 and UI.lastSe == "SE_M_EXPLOSION", "the scene played the game's own sounds")
   check(nextMark > #marks, "the scene went through all its parts")
   check(sceneHeld, "the battle held while it played")
+  if omniSt and okBR and BR.setPaused then
+    check(chromePaused and not BR.paused, "OmniUI: its battle chrome paused for the scene, back after")
+  end
   check((UI.patternDraws or 0) > 0, "the Dynamax pattern drawn (" .. tostring(UI.patternDraws) .. " passes)")
   local rec = st.player.__mrDmax
   check(rec ~= nil, "Charizard is Dynamaxed")

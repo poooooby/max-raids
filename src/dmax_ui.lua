@@ -1728,13 +1728,17 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
   -- ------- OmniUI (1Jamie's omni_ui, optional): with its overlay on it hides the battle's bar and HP
   -- boxes and draws its own deck and cards over the battle, after every other mod's render.hud. So,
   -- while it is on (U.omniInstall at game.ready, from main):
-  --   its move cards: they read the Pokemon's own moves as its draw runs, so main's render.hud wrap
-  --     outside its own (U.omniSwapIn / U.omniSwapOut) puts the Max Moves in their place for that
-  --     draw, each with its own Max power on the move's row for the while (the chosen one last)
+  --   its move cards: our card provider (its registerMoveCardProvider) gives each card its Max Move
+  --     (name, power, accuracy, words) and its category provider the base move's class (the
+  --     National Dex's Move Split). An OmniUI without the provider reads the Pokemon's own moves as
+  --     its draw runs, so main's render.hud wrap outside its own (U.omniSwapIn / U.omniSwapOut) puts
+  --     the Max Moves in their place for that draw, each with its own Max power on the move's row
+  --     for the while (the chosen one last)
   --   the DYNAMAX button and the Dynamax scene: drawn after it, from that same wrap (U.buttonPlace's
-  --     omni place: in its move details card)
+  --     omni place: in its move details card, from the layout it hands its battle widgets); its
+  --     battle chrome paused while the scene plays (U.omniPause)
   --   a giant's card: framed red with the Dynamax icon, through its public registerBattlerBadge
-  local omni = { api = nil, isOn = nil,
+  local omni = { api = nil, isOn = nil, cards = false, layout = nil, layoutFrame = -1, paused = false,
     vp = { gameX = 0, gameY = 0, gameWidth = 240, gameHeight = 160, width = 240, height = 160 } }
   function U.omniOn()
     return omni.api ~= nil and omni.isOn ~= nil and omni.isOn() == true
@@ -1762,6 +1766,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
   function U.omniSwapIn()
     engine()
     oMon, oN = nil, 0
+    if omni.cards then return false end
     local st = E.Ui and E.Ui._st
     if not (st and st.__mr and st.__mr.allowed and moveMode()) then return false end
     local vb, list = maxView(st)
@@ -1790,6 +1795,84 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
       oMon = nil
     end
   end
+  -- its move card for slot i while the Max Moves are up: laid over the card it made from the base
+  -- move (the PP stays the slot's); worked out again only when the slot's move changes
+  local oCards = { {}, {}, {}, {} }
+  local SummaryData = false
+  local function cardText(num, name)
+    if SummaryData == false then SummaryData = req("src.core.game3.summary_data") or nil end
+    if not (SummaryData and SummaryData.moveDescription) then return nil end
+    local ok, s = pcall(SummaryData.moveDescription, num, name)
+    if not ok or type(s) ~= "string" then return nil end
+    s = s:gsub("\n", " "):gsub("%s+", " ")
+    return s
+  end
+  local function fillCard(c, i, b)
+    local num, base = tonumber(cache.max[i]), cache.base[i]
+    c.num, c.base, c.mon = cache.max[i], base, cache.mon
+    local row
+    if num and E.Moves and E.Moves.get then
+      local ok, r = pcall(E.Moves.get, num)
+      if ok and type(r) == "table" then row = r end
+    end
+    local name
+    if num and E.Pokemon and E.Pokemon.moveName then
+      local ok, s = pcall(E.Pokemon.moveName, num)
+      if ok and type(s) == "string" and s ~= "" and s ~= "-------" and not s:find("^MOVE ") then name = s end
+    end
+    name = name or (row and type(row.name) == "string" and row.name) or tostring(cache.max[i])
+    local power = cache.power[i] or 0
+    c.name = name
+    c.id = (name:upper():gsub("%s+", "_"):gsub("[^%w_]", ""))
+    c.power = power
+    c.accuracy = row and tonumber(row.accuracy) or 0
+    c.effect = row and row.effect or nil
+    -- (a text the game has for it, else "---": OmniUI's own words then, never the base move's)
+    local text = num and cardText(num, name) or nil
+    if not text or text == "" or text == "--" then text = "---" end
+    c.desc, c.description = text, text
+    -- (Max Guard: a Normal status move; the rest the base move's type, physical or special as it is)
+    c.type = power == 0 and "NORMAL" or nil
+    c.mrClass = power == 0 and "STATUS" or Dm.baseClass(base)
+    return c
+  end
+  local function omniCard(_, i)
+    if not U.omniOn() then return nil end
+    engine()
+    local st = E.Ui and E.Ui._st
+    if not (st and st.__mr and st.__mr.allowed and moveMode()) then return nil end
+    i = tonumber(i)
+    local c = i and oCards[i]
+    if not c then return nil end
+    local vb, list = maxView(st)
+    if not vb then return nil end
+    local mv = list[i]
+    if not mv or mv == 0 or mv == "" then return nil end
+    if c.num ~= mv or c.base ~= cache.base[i] or c.mon ~= cache.mon then fillCard(c, i, vb) end
+    return c
+  end
+  -- (its details card's category: the class our card carries)
+  local function omniCategory(_, moveDef)
+    if type(moveDef) == "table" and moveDef.mrClass then return moveDef.mrClass end
+    return nil
+  end
+  -- its battle chrome put away while the Dynamax scene plays (each HUD pass; told on a change only)
+  function U.omniPause()
+    local api = omni.api
+    if not (api and api.setBattleChromePaused) then return end
+    local want = scene ~= nil and U.omniOn()
+    if want ~= omni.paused then
+      omni.paused = want
+      pcall(api.setBattleChromePaused, want)
+    end
+  end
+  -- (its battle widgets are drawn with the deck's layout of that draw: kept with the battle's frame)
+  local function omniWidget(_, layout)
+    if type(layout) == "table" then omni.layout, omni.layoutFrame = layout, U.frameNo and U.frameNo() or -1 end
+  end
+  -- (drivers)
+  U.omniCard = omniCard
+  function U.omniState() return omni end
   -- a card's mark: the giant on that side drawn giant - its battler's own Pokemon when OmniUI passes
   -- the battler (raw), else the first of its species (an older OmniUI names no battler)
   local function giantFor(side, species, raw)
@@ -1846,6 +1929,15 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
         render = function(slot, x, y, theme, w, h, raw) omniBadge("enemy", slot, x, y, theme, w, h, raw) end })
       api.registerBattlerBadge({ id = "max_raids_dynamax_player", side = "player",
         render = function(slot, x, y, theme, w, h, raw) omniBadge("player", slot, x, y, theme, w, h, raw) end })
+    end
+    if type(api.registerMoveCardProvider) == "function" and not omni.cards then
+      omni.cards = api.registerMoveCardProvider(omniCard) ~= false
+      if omni.cards and type(api.registerMoveCategoryProvider) == "function" then
+        api.registerMoveCategoryProvider(omniCategory)
+      end
+    end
+    if type(api.registerBattleWidget) == "function" and not omni.widget then
+      omni.widget = api.registerBattleWidget({ id = "max_raids_layout", render = omniWidget }) ~= false
     end
     return true
   end
@@ -1915,7 +2007,19 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
       local pw, ph = (R.x + R.w - B.x) * n, B.h * n
       local bandY = gy + floor(gh * 112 / 160)
       local ox, oy
-      if (vp.width / max(1, vp.height)) < 0.95 and gw < 520 then
+      -- (the deck and move cards as it drew them this frame, when it hands its widgets the layout:
+      -- 14 in from the details card's right, which ends its gap of 14 left of the first move card; over
+      -- the deck's top when its cards span it, stacked)
+      local L = omni.layout
+      local deck = L and (not U.frameNo or U.frameNo() - omni.layoutFrame <= 1) and L.deck or nil
+      local m1 = deck and type(L.moveRects) == "table" and L.moveRects[1] or nil
+      if m1 and tonumber(deck.w) and tonumber(m1.x) then
+        if m1.x - deck.x < deck.w * 0.25 then
+          ox, oy = deck.x + floor((deck.w - pw) / 2), deck.y - ph - 8
+        else
+          ox, oy = m1.x - 28 - pw, deck.y + floor((deck.h - ph) / 2)
+        end
+      elseif (vp.width / max(1, vp.height)) < 0.95 and gw < 520 then
         ox, oy = gx + floor((gw - pw) / 2), bandY - ph - 8
       else
         local cx, cw = gx + 10, gw - 20

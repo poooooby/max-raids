@@ -670,10 +670,12 @@ return function(mod)
 
   -- OmniUI's overlay (1Jamie's omni_ui) draws its battle deck after every render.hud below its own
   -- (priority 100); this one is outside it: the Max Moves put in the Pokemon's place for its draw
-  -- (its move cards read them as it draws), then the Dynamax scene and the DYNAMAX button over it
+  -- (its move cards read them as it draws, an OmniUI without the card provider), then the Dynamax
+  -- scene and the DYNAMAX button over it, its battle chrome paused while the scene plays
   -- (src/dmax_ui.lua's OmniUI section)
   local omniWarned = false
   mod.hooks:wrap("render.hud", function(next, game, viewport)
+    if DmaxUi then pcall(DmaxUi.omniPause) end
     if not (DmaxUi and DmaxUi.omniOn()) then return next(game, viewport) end
     DmaxUi.noteViewport(viewport)
     local okS, swapped = pcall(DmaxUi.omniSwapIn)

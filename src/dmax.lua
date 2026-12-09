@@ -328,6 +328,22 @@ return function(mod, deps)
     if not n then return num, nil, nil end
     return n, power, mx
   end
+  -- a base move's class under the National Dex's Move Split ("PHYSICAL" | "SPECIAL"), nil without it:
+  -- the class its Max Move is used with
+  function Dm.baseClass(base)
+    local num = numOf(base)
+    if not num then return nil end
+    local B = bx()
+    local c
+    if B and B.moveClass then
+      c = B.moveClass(num)
+    else
+      local hub = E.Types and E.Types.__ndxSplit
+      local k = hub and type(hub.classes) == "table" and hub.classes[num] or nil
+      c = k == "p" and "physical" or k == "s" and "special" or nil
+    end
+    return c == "physical" and "PHYSICAL" or c == "special" and "SPECIAL" or nil
+  end
   -- b's four as Max Moves (for the move menu): into `out`, reused
   function Dm.maxMovesOf(b, out)
     out = out or {}
