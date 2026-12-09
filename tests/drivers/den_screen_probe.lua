@@ -80,6 +80,16 @@ local function body(game, log)
   U.wait(4)
   shot("p05_after_party")
 
+  -- (WoobOS's Desktop option: off for the game's PC, on for its own Boxes; the loader's option, read live)
+  local woob = game.mods.exports.woob_os
+  local woobWas = game.mods.modOptions and game.mods.modOptions.woob_os and game.mods.modOptions.woob_os.desktop
+  local function woobDesktop(on)
+    if not (woob and game.mods.modOptions) then return end
+    game.mods.modOptions.woob_os = game.mods.modOptions.woob_os or {}
+    game.mods.modOptions.woob_os.desktop = on
+  end
+  woobDesktop(false)
+
   -- the PC
   if Pick and Pick.available() and #boxed > 0 then
     Den.openMenu(r, 3)
@@ -155,9 +165,37 @@ local function body(game, log)
     U.wait(10)
     shot("p10_after_pc")
     local _ = Summary
+    -- WoobOS's Boxes in its place: its pick, the slot's words over the box, the second boxed one
+    -- chosen (right, A: Choose / Summary, A: Choose) into slot 4
+    if woob and woob.boxes then
+      woobDesktop(true)
+      Den.openMenu(r, 4)
+      U.wait(2)
+      r.denMenu.cursor = 2
+      press("a")
+      check(Pick.isOpen() and Pick.state().woob and woob.boxes.isOpen() and r.aside,
+        "PC with WoobOS: its Boxes, the den screen aside")
+      U.wait(40)
+      shot("p13_woob_boxes")
+      press("right"); U.wait(6)
+      press("a"); U.wait(20)
+      shot("p14_woob_sheet")
+      press("a")
+      waitFor(function() return not Pick.isOpen() end, 300)
+      U.wait(10)
+      check(not Pick.isOpen() and not woob.boxes.isOpen() and not r.aside, "WoobOS: Choose closes it, the den screen back")
+      check(r.slots[4] and r.slots[4].mon == boxed[2], "WoobOS: the second boxed one in slot 4")
+      shot("p15_after_woob")
+    else
+      log("  (no WoobOS: its Boxes not checked)")
+    end
   else
     log("FAIL no PC (or nothing boxed)")
     fails = fails + 1
+  end
+
+  if woob and game.mods.modOptions and game.mods.modOptions.woob_os then
+    game.mods.modOptions.woob_os.desktop = woobWas
   end
 
   -- START: the raid with them
@@ -169,6 +207,7 @@ local function body(game, log)
   U.wait(10); shot("p10c_fading_in")
   local ms = R.current().members
   check(ms and ms[3] and ms[3].orig == boxed[1], "the boxed one fights in slot 3")
+  if woob and woob.boxes then check(ms and ms[4] and ms[4].orig == boxed[2], "WoobOS's pick fights in slot 4") end
   waitFor(function() return (X.state().t or 0) >= 6 end, 3000)
   shot("p11_raid")
   X.close()

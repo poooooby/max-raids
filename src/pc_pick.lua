@@ -14,6 +14,11 @@
 -- Pokemon there does nothing (no action menu: no move, no release), and our menu is drawn over its
 -- screen in its own style (Pick.omniInstall: its public onPostRender("storage")). The summary is
 -- opened on copies, so a summary that reorders moves (OmniUI's does) never touches the box.
+-- With WoobOS (poooooby/woob_os) installed and its Desktop on, its own Boxes window opens instead,
+-- through its public exports.boxes.pick: full screen, the party and every box, Choose / Summary on a
+-- Pokemon, the ones opts.can turns down dimmed, nothing in the save changed; the game's PC otherwise.
+--   Pick.open(session, { onSelect, onClose, prompt = the words over the box, can = function(mon) -> ok[, why],
+--     party = false: the boxes alone, as the game's Withdraw })
 
 return function(mod, deps)
   -- the words' language (src/i18n.lua; deps.T): English as it is without it
@@ -220,12 +225,41 @@ return function(mod, deps)
     return true
   end
 
-  function Pick.available() return Box ~= nil and Box.show ~= nil and Storage ~= nil end
+  -- WoobOS's Boxes, when it's there to ask (its exports.boxes)
+  local function woobBoxes()
+    local found = mod.find and mod:find("woob_os")
+    local b = type(found) == "table" and type(found.exports) == "table" and found.exports.boxes or nil
+    return type(b) == "table" and type(b.pick) == "function" and b or nil
+  end
+
+  function Pick.available()
+    return woobBoxes() ~= nil or (Box ~= nil and Box.show ~= nil and Storage ~= nil)
+  end
   function Pick.isOpen() return st ~= nil end
   function Pick.state() return st end
 
   function Pick.open(session, opts)
-    if st or not Pick.available() or Box.open then return false end
+    if st then return false end
+    -- (WoobOS's Boxes first; it says false when its Desktop is off or something of its own is up)
+    local Woob = woobBoxes()
+    if Woob then
+      local open = { session = session, woob = true, onSelect = opts and opts.onSelect, onClose = opts and opts.onClose }
+      st = open
+      local ok, opened = pcall(Woob.pick, session, { prompt = opts and opts.prompt, can = opts and opts.can,
+        party = opts and opts.party,
+        onSelect = function(mon)
+          open.picked = true
+          if open.onSelect then open.onSelect(mon) end
+        end,
+        onClose = function()
+          if st == open then st = nil end
+          if open.onClose then open.onClose(open.picked) end
+        end })
+      if ok and opened then return true end
+      if not ok then mod.log:warn("WoobOS's Boxes could not open: %s", tostring(opened)) end
+      if st == open then st = nil end
+    end
+    if not (Box and Box.show and Storage) or Box.open then return false end
     st = { session = session, onSelect = opts and opts.onSelect, onClose = opts and opts.onClose }
     origInput, origDraw = Box.handleInput, Box.draw
     Box.handleInput, Box.draw = filter, draw

@@ -159,6 +159,15 @@ return function(mod, deps)
       r.aside = true
       local ok = Pick.open(session(), {
         onSelect = function(mon) Den.put(raid, slot, mon) end,
+        -- (WoobOS's Boxes: its words over the box, an Egg or a fainted Pokemon dimmed there)
+        prompt = T("Who goes in slot %d?", slot),
+        -- (the boxes alone, as the game's Withdraw: the party is the menu's PARTY)
+        party = false,
+        can = function(mon)
+          if isEgg(mon) then return false end
+          if not canFight(mon) then return false, T("Fainted") end
+          return true
+        end,
         -- (the press that closed it is not the den screen's: one input step skipped)
         onClose = function() raid.aside, raid.skipInput, raid.denMenu = false, true, nil end,
       })

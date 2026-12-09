@@ -76,6 +76,8 @@ Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
 - 🖥️ **OmniUI:** with its modern battle screen, the DYNAMAX button sits in its move details, its move
   cards show the Max Moves with their power, and a Dynamaxed Pokémon's card is framed red. The den's
   PC works on its storage screen.
+- 🖥️ **WoobOS:** the den's PC opens WoobOS's Boxes, full screen: every box, as the game's Withdraw
+  shows them, the Pokémon's summary, and the ones that can't battle dimmed.
 - 👑 **Leaders Dynamax too:** once you have the band, Gym Leaders, the Elite Four, the Champion and
   rivals Dynamax their last Pokémon, Gigantamaxing it when it has a Gigantamax form.
 - 🎮 **One screen or two:** the battle menu can go on a second screen, following Kanto Gear's Display
