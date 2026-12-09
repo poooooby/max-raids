@@ -77,7 +77,7 @@ Give exactly one of `species` or `form`:
 - **`species`** draws the game's own sprite of that species as a red Dynamax boss. A star level is
   needed.
 - **`form`** is one of Galar Rising's Gigantamax bosses (`raids.bosses()` lists them, such as
-  `"CHARIZARD_4"`). It keeps that form's animation, cry, stars and G-Max Move. Your fields replace
+  `"CHARIZARD_4"`). It keeps that form's animation, stars and G-Max Move, and cries as its species, deepened. Your fields replace
   any of them.
 
 A boss's name is letters, digits, `_` and `-`, up to 48. Registering the same name again replaces

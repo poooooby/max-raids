@@ -6,7 +6,6 @@ The pack is read straight from its zip, never unpacked:
                                               past 4096 px, wider than a phone GPU's texture limit
   Graphics/Pokemon/Back[ shiny]/<KEY>.png    the same from behind (a player's Gigantamaxed Pokemon)
   Graphics/Pokemon/Icons[ shiny]/<KEY>.png    the party icon, two frames
-  Audio/SE/Cries/<KEY>.ogg                    the cry
   PBS/pokemon_forms_gmax_megas_Gen_9_Pack.txt [SPECIES,form] FormName, BaseStats (HP, Atk, Def,
                                               Spe, SpA, SpD - Essentials' order), Types (some
                                               forms; the rest keep the species'), Height, ...
@@ -17,7 +16,6 @@ Out:
   assets/bosses/backs/<KEY>.png, _shiny.png  the back strip, the same way (row: back = { frames,
                                            cell, cols, rows })
   assets/bosses/icons/<KEY>.png, <KEY>_shiny.png
-  assets/bosses/cries/<KEY>.ogg
   data/raid_sprites.lua                    per key: frames, cell w / h, cols / rows, speed, the
                                            metrics, height, base stats, pack types, form name
 
@@ -99,7 +97,6 @@ def main(argv):
 
     out_dir = os.path.join(ROOT, "assets", "bosses")
     os.makedirs(os.path.join(out_dir, "icons"), exist_ok=True)
-    os.makedirs(os.path.join(out_dir, "cries"), exist_ok=True)
     os.makedirs(os.path.join(out_dir, "backs"), exist_ok=True)
 
     rows_lua = []
@@ -130,11 +127,6 @@ def main(argv):
             if icon:
                 Image.open(io.BytesIO(z.read(icon))).convert("RGBA").save(
                     os.path.join(out_dir, "icons", f"{key}{'_shiny' if shiny else ''}.png"), optimize=True)
-        cry = find(f"Audio/SE/Cries/{key}.ogg")
-        if cry:
-            with open(os.path.join(out_dir, "cries", f"{key}.ogg"), "wb") as f:
-                f.write(z.read(cry))
-            entry["cry"] = True
         f = forms.get(key, {})
         m = metrics.get(key, {})
         parts = [f"frames = {entry['frames']}", f"cell = {entry['cell']}",
@@ -159,8 +151,6 @@ def main(argv):
             parts.append(f"back = {{ frames = {bf}, cell = {bc}, cols = {bco}, rows = {bro} }}")
         if entry.get("shiny"):
             parts.append("shiny = true")
-        if entry.get("cry"):
-            parts.append("cry = true")
         rows_lua.append(f"  {key} = {{ " + ", ".join(parts) + " },")
         print(f"{key}: {entry['frames']} frames of {entry['cell']} px, {entry['cols']}x{entry['rows']}")
 

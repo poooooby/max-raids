@@ -3,11 +3,11 @@ Galar Rising - asset credits
 ---------------------------------------------
 The raid bosses (assets/bosses/, data/raid_sprites.lua): the 37 Gigantamax and other forms of the
 2.0 Giga Megas Pack (Gen 9 Pack format, for Pokemon Essentials), their animated front sprites
-re-wrapped into grids, their icons and cries, and the forms' stats and sprite metrics, by
+re-wrapped into grids, their icons, and the forms' stats and sprite metrics, by
 tools/raid_pack.py. From the pack's credits:
 
   Resource Organization/Formatting - Hazy Crazy / 4AllNighterGrinder64
-  Animated Sprites/Cries          - Dynamax DBK Add-on by Lucidious89 (Deluxe Battle Kit)
+  Animated Sprites                - Dynamax DBK Add-on by Lucidious89 (Deluxe Battle Kit)
 
   Battler Sprites
     Gen 7 - All Contributors To Smogon Sun/Moon Sprite Project
@@ -54,6 +54,4 @@ The Dynamax Band's picture, the Dynamax icon and the Dynamax pattern (assets/dma
 Lucidious89's [DBK] Dynamax plugin for Pokémon Essentials (Graphics/Items/DYNAMAXBAND.png,
 Graphics/Plugins/Dynamax/icon_dynamax.png, Graphics/Plugins/Dynamax/Patterns/dynamax.png). The
 Dynamax scene follows that plugin's Dynamax animation, drawn anew.
-The Dynamax scene's sounds are the ones that animation plays: Pokemon Essentials v21.1's Audio/SE
-(Battle recall, Battle throw, Anim/Psych Up, Anim/Earth1, Anim/Explosion3) and the Deluxe Battle
-Kit's Audio/SE/DX Action (Lucidious89).
+The Dynamax scene's sounds are the game's own, played from the player's cartridge.

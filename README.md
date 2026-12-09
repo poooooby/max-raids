@@ -116,7 +116,7 @@ Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
 ## 👏 Credits
 
 - **Raid bosses** (the 2.0 Giga Megas Pack): organized by Hazy Crazy / 4AllNighterGrinder64, with
-  sprites and cries from Lucidious89's Dynamax DBK add-on. Battler sprites by the Smogon Sun/Moon and
+  sprites from Lucidious89's Dynamax DBK add-on. Battler sprites by the Smogon Sun/Moon and
   Sword/Shield Sprite Projects; animations by the "Sprites Animados" contributors with Lucidious89,
   Regis, Rod and kayzering; icons by Larry Turbo, Leparagon, Marin, MapleBranchWing and the DS
   Styled Gen 7+ Repository; shinies by StarrWolf and the Pokémon Shattered Light Team; compiled by
@@ -126,7 +126,7 @@ Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
 - **Pixel art effects:** [pixelfx](https://github.com/patch-gg/pixelfx) by Patch, partly after Hugo
   Duprez's Sprite Fusion effects (MIT).
 - **Type icons:** [PokéSprite](https://github.com/msikma/pokesprite) by msikma and contributors.
-- **Dynamax Band, Dynamax icon and the giants' pattern:** from Lucidious89's [DBK] Dynamax plugin for Pokémon Essentials; the Dynamax scene follows its animation, with the sounds it plays (from Pokémon Essentials and the Deluxe Battle Kit).
+- **Dynamax Band, Dynamax icon and the giants' pattern:** from Lucidious89's [DBK] Dynamax plugin for Pokémon Essentials; the Dynamax scene follows its animation.
 - **Max Move power:** from Pokémon Showdown's data (MIT).
 
 Pokémon and their designs are © Nintendo / Creatures Inc. / GAME FREAK Inc. This is an unofficial

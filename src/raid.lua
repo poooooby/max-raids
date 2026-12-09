@@ -202,7 +202,7 @@ return function(mod, deps)
   -- a Dynamax Pokemon's cry (a route one's boss, one of the four grown giant): its own cry played
   -- lower and slower, as the much bigger creature - the engine's cry (or a cry mod's) then its voice
   -- pitched to GIANT_CRY (a Source's pitch slows it with it: 0.8 is ~4 semitones down, 25% longer).
-  -- The Giga Megas pack's G-Max cries are the giant's already.
+  -- Every boss's cry is this: a Gigantamax one's is its species' own, deepened the same way.
   Rd.GIANT_CRY = 0.8
   function Rd.bigCry(species)
     if not (species and Audio and Audio.playCry) then return false end
@@ -214,15 +214,23 @@ return function(mod, deps)
 
   function Rd.cry(key)
     local L = Rd.load(key)
-    if L and L.dyna then return Rd.bigCry(L.slot) end
-    -- (another mod's art: its own cry, else its species' as a Dynamax Pokemon's)
-    if L and L.sp.art and not L.sp.cryPath then return Rd.bigCry(L.sp.slot) end
-    if not (L and L.sp.cry and love and love.audio and love.sound) then return false end
+    if not L then return false end
+    if L.dyna then return Rd.bigCry(L.slot) end
+    -- (a Gigantamax boss, or another mod's art without a cry of its own: its species' cry deepened -
+    -- the species as its battle and its catch take it)
+    if not (L.sp.art and L.sp.cryPath) then
+      local b = L.b or {}
+      local sp = L.sp.slot or b.slot
+      if not sp and b.national and Pokemon and Pokemon.speciesFromNational then
+        local ok, s = pcall(Pokemon.speciesFromNational, b.national)
+        sp = ok and s or nil
+      end
+      return Rd.bigCry(sp)
+    end
+    if not (love and love.audio and love.sound) then return false end
     if not L.cry then
       local ok, sd = pcall(function()
-        local bytes
-        if L.sp.art then bytes = L.sp.read(L.sp.cryPath)
-        else bytes = mod:read("assets/bosses/cries/" .. (L.b.form or key) .. ".ogg") end
+        local bytes = L.sp.read(L.sp.cryPath)
         return bytes and love.sound.newSoundData(love.filesystem.newFileData(bytes, key .. ".ogg"))
       end)
       if not (ok and sd) then return false end

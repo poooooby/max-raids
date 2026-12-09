@@ -1,7 +1,7 @@
 -- Galar Rising's bosses: the Giga Megas pack's forms (data/raid_sprites.lua, tools/raid_pack.py), and
 -- only those. Per pack key:
---   national  the species' National Dex number (its cry falls back to the game's when the pack's
---             is missing; never used to look the boss up in the game - most are not in it)
+--   national  the species' National Dex number (its cry is the game's for it, deepened as a
+--             giant's; never used to look the boss up in the game - most are not in it)
 --   name      shown name (the form's own "Giga X" is the card's subtitle)
 --   types     modern types (the pack's where its form sets them, else the species'); a type the
 --             game lacks takes the modern chart in raids (data/raid_types.lua)
