@@ -33,10 +33,10 @@ return {
   ["Lv."] = "Lv.",
   ["DYNAMAX  %d"] = "DYNAMAX  %d",
   -- src/den_screen.lua
-  ["A LEGENDARY POKÉMON"] = "A LEGENDARY POKÉMON",
   ["Who goes in slot %d?"] = "Who goes in slot %d?",
-  ["Lv. %d"] = "Lv. %d",
   ["Fainted"] = "Fainted",
+  ["A LEGENDARY POKÉMON"] = "A LEGENDARY POKÉMON",
+  ["Lv. %d"] = "Lv. %d",
   ["DYNAMAX CRYSTAL x%d"] = "DYNAMAX CRYSTAL x%d",
   ["The den is quiet."] = "The den is quiet.",
   ["Nothing stirs here today.\nCome back tomorrow.\nA Dynamax Crystal could call\na legendary Pokémon here."] = "Nothing stirs here today.\nCome back tomorrow.\nA Dynamax Crystal could call\na legendary Pokémon here.",

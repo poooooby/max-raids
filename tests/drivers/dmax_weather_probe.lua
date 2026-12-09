@@ -233,7 +233,7 @@ local function body(game, log)
     st.weather, st.weatherTurns = w, 5
     -- (the last one faded out on the wall's clock: the driver steps faster than it)
     local t0 = love.timer.getTime()
-    while love.timer.getTime() - t0 < 1.2 do U.wait(1) end
+    while love.timer.getTime() - t0 < (tonumber(os.getenv("PROBE_SETTLE_S")) or 1.2) do U.wait(1) end
     shot("x1_" .. w:lower())
   end
   st.weather = nil
@@ -241,7 +241,7 @@ local function body(game, log)
     if fld then fld.terrain, fld.terrainTurns = k, 5 end
     -- (the last one faded out on the wall's clock: the driver steps faster than it)
     local t0 = love.timer.getTime()
-    while love.timer.getTime() - t0 < 1.2 do U.wait(1) end
+    while love.timer.getTime() - t0 < (tonumber(os.getenv("PROBE_SETTLE_S")) or 1.2) do U.wait(1) end
     shot("x2_" .. k:lower())
   end
   -- the battle's bar hidden (Kanto Gear's GEAR views, OmniUI): the terrain under the player down to
