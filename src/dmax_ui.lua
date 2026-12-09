@@ -1790,24 +1790,35 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
       oMon = nil
     end
   end
-  -- a card's mark: the giant on that side (its species, as the card names no battler) drawn giant
-  local function giantFor(side, species)
+  -- a card's mark: the giant on that side drawn giant - its battler's own Pokemon when OmniUI passes
+  -- the battler (raw), else the first of its species (an older OmniUI names no battler)
+  local function giantFor(side, species, raw)
     local foe = side == "enemy"
+    local mon = type(raw) == "table" and (raw.mon or raw.pokemon) or nil
     for _, v in pairs(Dm.vis) do
-      if (v.foe == true) == foe and v.species == species and (v.k or 1) > 1.01 then return v end
+      if (v.foe == true) == foe and (v.k or 1) > 1.01 then
+        if mon then
+          if v.mon == mon then return v end
+        elseif v.species == species then
+          return v
+        end
+      end
     end
     return nil
   end
   U.omniMarks = 0
-  local function omniBadge(side, slot, x, y, theme)
+  local function omniBadge(side, slot, x, y, theme, cw, ch, raw)
     if type(slot) ~= "table" or slot.active == false or not (tonumber(x) and tonumber(y)) then return end
-    if not giantFor(side, slot.species) then return end
+    if not giantFor(side, slot.species, raw ~= slot and raw or slot.raw) then return end
     local G = love.graphics
-    -- (its card's size as OmniUI's BattleRenderer makes it)
-    local vw, vh = G.getDimensions()
-    local w = min(260, max(160, floor(vw * 0.44)))
-    local compact = vw < 480 or vh < 380
-    local h = side == "enemy" and (compact and 52 or 62) or (compact and 64 or 76)
+    -- (its card's size as OmniUI passes it; an older one passes none: as its BattleRenderer makes it)
+    local w, h = tonumber(cw), tonumber(ch)
+    if not (w and h) then
+      local vw, vh = G.getDimensions()
+      w = min(260, max(160, floor(vw * 0.44)))
+      local compact = vw < 480 or vh < 380
+      h = side == "enemy" and (compact and 52 or 62) or (compact and 64 or 76)
+    end
     local rad = 12
     if type(theme) == "table" and type(theme.metrics) == "table" and type(theme.metrics.radius) == "table" then
       rad = tonumber(theme.metrics.radius.card) or rad
@@ -1832,9 +1843,9 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     if type(api.registerBattlerBadge) == "function" and not omni.badges then
       omni.badges = true
       api.registerBattlerBadge({ id = "max_raids_dynamax_enemy", side = "enemy",
-        render = function(slot, x, y, theme) omniBadge("enemy", slot, x, y, theme) end })
+        render = function(slot, x, y, theme, w, h, raw) omniBadge("enemy", slot, x, y, theme, w, h, raw) end })
       api.registerBattlerBadge({ id = "max_raids_dynamax_player", side = "player",
-        render = function(slot, x, y, theme) omniBadge("player", slot, x, y, theme) end })
+        render = function(slot, x, y, theme, w, h, raw) omniBadge("player", slot, x, y, theme, w, h, raw) end })
     end
     return true
   end

@@ -11,10 +11,11 @@
 --   POKEPORT_DRIVER=mods/max_raids/tests/drivers/dmax_probe.lua love .
 
 local function body(game, log)
-  -- (PROBE_OMNI=0: OmniUI's overlay off for this run only - the loader's option, read live)
-  if os.getenv("PROBE_OMNI") == "0" and game.mods and game.mods.modOptions then
+  -- (PROBE_OMNI=0 / 1: OmniUI's overlay off / on for this run only - the loader's option, read live)
+  local omniWant = os.getenv("PROBE_OMNI")
+  if (omniWant == "0" or omniWant == "1") and game.mods and game.mods.modOptions then
     game.mods.modOptions.omni_ui = game.mods.modOptions.omni_ui or {}
-    game.mods.modOptions.omni_ui.overlay = false
+    game.mods.modOptions.omni_ui.overlay = omniWant == "1"
   end
   local U = require("tests.drivers.util")
   local dir = os.getenv("SHOT_DIR") or "/tmp/max_raids"
