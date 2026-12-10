@@ -29,7 +29,9 @@ local function body(game, log)
     end
     return pred() and true or false
   end
-  love.window.setMode(960, 640, { resizable = true, highdpi = true, vsync = 0 })
+  -- (PROBE_W / PROBE_H: the window's size, 960 x 640 without them)
+  love.window.setMode(tonumber(os.getenv("PROBE_W")) or 960, tonumber(os.getenv("PROBE_H")) or 640,
+    { resizable = true, highdpi = true, vsync = 0 })
   U.wait(2)
   if not waitFor(function() return game.phase == "boot" and game.boot end, 900) then log("FAIL boot"); return end
   game:_handleBootAction({ action = "new_game", name = "DS", gender = 0 })
@@ -520,8 +522,9 @@ local function body(game, log)
     log(("  OmniUI's layout: deck %s, card 1 %s; the button at %s,%s"):format(
       L and L.deck and ("%d,%d %dx%d"):format(L.deck.x, L.deck.y, L.deck.w, L.deck.h) or "none",
       r1 and ("%d,%d"):format(r1.x, r1.y) or "none", tostring(P.ox), tostring(P.oy)))
-    check(r1 ~= nil and P.omni and P.ox + P.w <= r1.x and P.oy >= L.deck.y,
-      "OmniUI: the button placed from its layout, left of its move cards")
+    check(r1 ~= nil and P.omni and P.oy + P.h <= L.deck.y and P.oy + P.h >= L.deck.y - 12
+      and P.ox >= L.deck.x and P.ox <= L.deck.x + 16,
+      "OmniUI: the button placed from its layout, just over its deck's top left")
   end
   boxLog("before")
   U.tap(game, "start")
@@ -531,7 +534,7 @@ local function body(game, log)
   do
     local wx, wy = Tt.dmaxUi.buttonScreen()
     log(("  the button's middle: %s,%s (%s)"):format(tostring(wx), tostring(wy),
-      Tt.dmaxUi.buttonPlace().omni and "on OmniUI's deck" or "the battle's"))
+      Tt.dmaxUi.buttonPlace().omni and "over OmniUI's deck" or "the battle's"))
     game:pointerEvent("pressed", "mouse", "mouse", wx, wy)
     game:pointerEvent("released", "mouse", "mouse", wx, wy)
     U.wait(6)

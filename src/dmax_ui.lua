@@ -1997,34 +1997,22 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     local B, R, A = U.BUTTON, U.RKEY, U.BAR
     place.omni = false
     if U.omniOn() then
-      -- (OmniUI's battle deck: at its move details card's right, halfway down - beside its short type
-      -- and power rows, clear of the move's name and its description -, as its BattleRenderer lays
-      -- the deck out over the game's bottom 48 rows; over the deck's top in its stacked portrait one;
+      -- (OmniUI's battle deck: on the field just over the deck's top left, where the game's own UI has
+      -- it over its bar - the deck as OmniUI drew it this frame when it hands its widgets the layout,
+      -- else its band over the game's bottom 48 rows; in from the deck's edge as OmniUI pads its cards;
       -- a pixel of the pair OMNI_N window pixels, nearest)
       local vp = omni.vp
-      local gx, gy, gw, gh = vp.gameX, vp.gameY, vp.gameWidth, vp.gameHeight
       local n = U.OMNI_N
       local pw, ph = (R.x + R.w - B.x) * n, B.h * n
-      local bandY = gy + floor(gh * 112 / 160)
-      local ox, oy
-      -- (the deck and move cards as it drew them this frame, when it hands its widgets the layout:
-      -- 14 in from the details card's right, which ends its gap of 14 left of the first move card; over
-      -- the deck's top when its cards span it, stacked)
       local L = omni.layout
       local deck = L and (not U.frameNo or U.frameNo() - omni.layoutFrame <= 1) and L.deck or nil
-      local m1 = deck and type(L.moveRects) == "table" and L.moveRects[1] or nil
-      if m1 and tonumber(deck.w) and tonumber(m1.x) then
-        if m1.x - deck.x < deck.w * 0.25 then
-          ox, oy = deck.x + floor((deck.w - pw) / 2), deck.y - ph - 8
-        else
-          ox, oy = m1.x - 28 - pw, deck.y + floor((deck.h - ph) / 2)
-        end
-      elseif (vp.width / max(1, vp.height)) < 0.95 and gw < 520 then
-        ox, oy = gx + floor((gw - pw) / 2), bandY - ph - 8
+      local dx, dy
+      if deck and tonumber(deck.x) and tonumber(deck.y) then
+        dx, dy = deck.x, deck.y
       else
-        local cx, cw = gx + 10, gw - 20
-        ox, oy = cx + floor(cw * 0.48) - 14 - pw, bandY + floor((gy + gh - bandY - ph) / 2)
+        dx, dy = vp.gameX, vp.gameY + floor(vp.gameHeight * 112 / 160)
       end
+      local ox, oy = dx + 10, dy - ph - 6
       place.x, place.y, place.k, place.bar, place.n, place.s = 0, 0, 1, true, n, n
       place.ox, place.oy, place.w, place.h, place.omni = floor(ox + 0.5), floor(oy + 0.5), pw, ph, true
       return place
