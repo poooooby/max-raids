@@ -144,6 +144,108 @@ return function(mod, deps)
     return rKey
   end
 
+  -- ------- the R key's label: what the player presses for R on what they last pressed with. The
+  -- engine's Input (one shared table, the game's `input`) is watched for its presses - a key, a
+  -- controller's button / stick / trigger, the touch pad's buttons -, its own work untouched. Before
+  -- any press: a phone's touch, a controller when one is plugged in, else the keyboard. The keyboard
+  -- shows the key bound to R (a player's own first, then E, then right Ctrl: the engine's keyBindings,
+  -- defaults and rebinds together) on a key cap; a controller R for its right shoulder, else the
+  -- button bound to R; touch the touch pad's R
+  local KEY_SHORT = { escape = "ESC", backspace = "BKSP", ["return"] = "ENTER", kpenter = "ENTER",
+    space = "SPACE", rctrl = "RCTRL", lctrl = "LCTRL", rshift = "RSHFT", lshift = "LSHFT",
+    ralt = "RALT", lalt = "LALT", tab = "TAB", up = "UP", down = "DOWN", left = "LEFT", right = "RIGHT" }
+  local PAD_SHORT = { rightshoulder = "R", leftshoulder = "L", triggerleft = "L2", triggerright = "R2",
+    lefttrigger = "L2", righttrigger = "R2", leftstick = "LS", rightstick = "RS", back = "BACK",
+    start = "START", guide = "GUIDE", a = "A", b = "B", x = "X", y = "Y",
+    dpup = "UP", dpdown = "DOWN", dpleft = "LEFT", dpright = "RIGHT" }
+  local DEFAULT_R_KEYS = { e = true, rctrl = true }
+  local inputDev, devWatched = nil, false
+  local function watchDevices()
+    if devWatched then return end
+    devWatched = true
+    local ok, I = pcall(require, "src.core.Input")
+    if not ok or type(I) ~= "table" then return end
+    local function wrap(name, dev)
+      local f = I[name]
+      if type(f) ~= "function" then return end
+      I[name] = function(...)
+        inputDev = dev
+        return f(...)
+      end
+    end
+    wrap("keypressed", "key")
+    wrap("gamepadpressed", "pad")
+    wrap("joystickpressed", "pad")
+    wrap("overlayPressed", "touch")
+  end
+  U.watchDevices = watchDevices
+  local function deviceNow()
+    if inputDev then return inputDev end
+    if love.system and love.system.getOS then
+      local okO, os = pcall(love.system.getOS)
+      if okO and (os == "Android" or os == "iOS") then return "touch" end
+    end
+    if love.joystick and love.joystick.getJoystickCount and love.joystick.getJoystickCount() > 0 then
+      return "pad"
+    end
+    return "key"
+  end
+  -- (a touch on the screen: the touch pad's R, as a press of its buttons; from U.pointer)
+  local function noteTouch(ev)
+    if ev.source == "touch" then inputDev = "touch" end
+  end
+  local function shortName(name, shorts)
+    local s = shorts[name]
+    if s then return s end
+    s = tostring(name):upper()
+    return #s > 5 and s:sub(1, 5) or s
+  end
+  -- the label and whether it is a key cap, kept until the device or the engine's binding tables change
+  local rLabel = { dev = nil, keys = nil, pads = nil, text = "R", cap = false, w = 0 }
+  local function bindingFor(map, firsts, skip)
+    for i = 1, #firsts do
+      if map[firsts[i]] == "r" then return firsts[i] end
+    end
+    local best
+    for k, v in pairs(map) do
+      if v == "r" and not (skip and skip[k]) and (best == nil or tostring(k) < tostring(best)) then best = k end
+    end
+    return best
+  end
+  local R_KEY_ORDER, R_PAD_ORDER = { "e", "rctrl" }, { "rightshoulder" }
+  function U.rKeyLabel()
+    watchDevices()
+    engine()
+    local dev = deviceNow()
+    local ok, I = pcall(require, "src.core.Input")
+    local keys = ok and type(I) == "table" and I.keyBindings or nil
+    local pads = ok and type(I) == "table" and I.padBindings or nil
+    local L = rLabel
+    if L.dev == dev and L.keys == keys and L.pads == pads then return L end
+    L.dev, L.keys, L.pads = dev, keys, pads
+    L.text, L.cap = "R", false
+    if dev == "key" and type(keys) == "table" then
+      -- (a key of the player's own bound to R first: a rebind adds to the defaults)
+      local k = bindingFor(keys, {}, DEFAULT_R_KEYS) or bindingFor(keys, R_KEY_ORDER)
+      if k then L.text, L.cap = shortName(k, KEY_SHORT), true end
+    elseif dev == "pad" and type(pads) == "table" then
+      local p = bindingFor(pads, R_PAD_ORDER)
+      if p then L.text = shortName(p, PAD_SHORT) end
+    end
+    -- (the cap's width: the R key's own at least, the label and a margin either side)
+    local lw = 5 * #L.text
+    if E.Font and E.Font.measure then
+      local okW, w = pcall(E.Font.measure, L.text, { small = true })
+      if okW and tonumber(w) then lw = tonumber(w) end
+    end
+    L.lw = lw
+    L.w = max(U.RKEY.w, lw + (L.cap and 8 or 10))
+    return L
+  end
+  function U.rKeyWidth() return U.rKeyLabel().w end
+  -- drivers: the device as if last pressed with ("key" | "pad" | "touch" | nil: none yet)
+  function U.setInputDevice(dev) inputDev = dev end
+
   -- a picture's opaque box (x0, y0, x1, y1, its right and bottom edges past the last pixel) and up
   -- to EDGE_N points on its outline (opaque, a side open), each { u, v } across / down that box
   -- (0..1): where the energy sheds from. From image data over a w x h region at (rx, ry)
@@ -964,6 +1066,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
   function U.install()
     for k in pairs(E) do E[k] = nil end
     engine()
+    watchDevices()
     local Ui, Anim, Moves = E.Ui, E.Anim, E.Moves
     if not (Ui and Anim and Moves) then return false end
     if Ui.__mrDmax then return true end
@@ -1984,6 +2087,13 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
   end
   U.uiNow = ui
   local cardAt, keyAt = { x = 0, y = 0, w = 0, h = 0 }, { x = 0, y = 0, w = 0, h = 0 }
+  -- the display's scale (window units to its own pixels: 1.25 at 125%), and a place in window units
+  -- put on a whole pixel of the display
+  local function dpiScale()
+    local d = love.graphics.getDPIScale and love.graphics.getDPIScale() or 1
+    return (d and d > 0) and d or 1
+  end
+  local function toPixel(v, d) return floor(v * d + 0.5) / d end
   function U.buttonPlace()
     engine()
     local Ui = E.Ui
@@ -2000,10 +2110,12 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
       -- (OmniUI's battle deck: on the field just over the deck's top left, where the game's own UI has
       -- it over its bar - the deck as OmniUI drew it this frame when it hands its widgets the layout,
       -- else its band over the game's bottom 48 rows; in from the deck's edge as OmniUI pads its cards;
-      -- a pixel of the pair OMNI_N window pixels, nearest)
+      -- a pixel of the pair OMNI_N window units - grown with the display's scale as OmniUI's deck is -,
+      -- held to whole screen pixels, nearest)
       local vp = omni.vp
-      local n = U.OMNI_N
-      local pw, ph = (R.x + R.w - B.x) * n, B.h * n
+      local d = dpiScale()
+      local n = max(1, floor(U.OMNI_N * d + 0.5)) / d
+      local pw, ph = (R.x + U.rKeyWidth() - B.x) * n, B.h * n
       local L = omni.layout
       local deck = L and (not U.frameNo or U.frameNo() - omni.layoutFrame <= 1) and L.deck or nil
       local dx, dy
@@ -2014,21 +2126,33 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
       end
       local ox, oy = dx + 10, dy - ph - 6
       place.x, place.y, place.k, place.bar, place.n, place.s = 0, 0, 1, true, n, n
-      place.ox, place.oy, place.w, place.h, place.omni = floor(ox + 0.5), floor(oy + 0.5), pw, ph, true
+      place.ox, place.oy, place.w, place.h, place.omni = toPixel(ox, d), toPixel(oy, d), pw, ph, true
       return place
     end
     if hidden and uiMapping() then
+      -- (n: one screen pixel more a pixel than the game's, counted in the display's own pixels so each
+      -- is whole at any scale - 125%, 150% - as well)
       local sx = ui.sx
-      local n = floor(sx + 1e-6) + 1
+      local d = dpiScale()
+      local n = (floor(sx * d + 1e-6) + 1) / d
       local k = n / sx
-      local w, h = (R.x + R.w - B.x) * k, B.h * k
+      local w, h = (R.x + U.rKeyWidth() - B.x) * k, B.h * k
       -- (its corner on a whole screen pixel, where the UI's bar rows went)
       place.x, place.y = 120 - w / 2, (A.TOP + A.BOTTOM) / 2 - h / 2
-      local wx = floor(ui.x0 + place.x * sx + 0.5)
-      local wy = floor(uiRowY(place.y) + 0.5)
+      local wx = toPixel(ui.x0 + place.x * sx, d)
+      local wy = toPixel(uiRowY(place.y), d)
       place.k, place.bar, place.n, place.s, place.ox, place.oy = k, true, n, sx, wx, wy
     else
-      place.x, place.y, place.k, place.bar = B.x, B.y, 1, false
+      -- (just over the battle's bar, as far over it as BUTTON is over the cart's at row BAR.TOP:
+      -- WoobleView's own bar starts lower, where its exports.barTop says)
+      local y = B.y
+      local W = woobleView()
+      if W and type(W.barTop) == "function" then
+        local ok, row = pcall(W.barTop)
+        row = ok and tonumber(row) or nil
+        if row and row > A.TOP and row <= 160 then y = B.y + (row - A.TOP) end
+      end
+      place.x, place.y, place.k, place.bar = B.x, y, 1, false
     end
     return place
   end
@@ -2056,7 +2180,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     local B = U.BUTTON
     if P0.bar then return P0.ox + B.w / 2 * P0.n, P0.oy + B.h / 2 * P0.n end
     if not uiMapping() then return nil end
-    return ui.x0 + (B.x + B.w / 2) * ui.sx, uiRowY(B.y + B.h / 2)
+    return ui.x0 + (P0.x + B.w / 2) * ui.sx, uiRowY(P0.y + B.h / 2)
   end
 
   -- whether the button shows for the one choosing (and whether it is picked): nil when it does not
@@ -2135,12 +2259,28 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
       if tx < iconR then tx = iconR + (B.x + B.w - iconR - tw) / 2 end
       E.Font.draw(text, floor(tx + 0.5), B.y + U.TEXT_Y, { small = true, colors = E.Font.COLOR.WHITE })
     end
-    -- the R shoulder button beside it, as the touch pad draws its own: a soft pill and the key cap
+    -- what the player presses for R beside it (U.rKeyLabel): a keyboard's key cap with the key bound
+    -- to R; a controller's or the touch pad's R as the touch pad draws its own, a soft pill and its R
+    -- key cap; a controller's other button as a pill of the same look with its name
     local R0 = U.RKEY
     local R = keyAt
-    R.x, R.y, R.w, R.h = R0.x - B0.x, R0.y - B0.y, R0.w, R0.h
-    local key = rKeyImage()
-    if key then
+    local L = U.rKeyLabel()
+    R.x, R.y, R.w, R.h = R0.x - B0.x, R0.y - B0.y, L.w, R0.h
+    local key = (not L.cap and L.text == "R") and rKeyImage() or nil
+    local drawn = false
+    if L.cap then
+      -- (a key cap: its dark sides and the lighter top face inset, even all round so the label sits
+      -- in its middle)
+      G.setColor(0, 0, 0, 0.55)
+      G.rectangle("fill", R.x + 1, R.y + 1, R.w, R.h, 2, 2)
+      G.setColor(0.16, 0.16, 0.19, 1)
+      G.rectangle("fill", R.x, R.y, R.w, R.h, 2, 2)
+      G.setColor(on and 0.42 or 0.33, on and 0.42 or 0.33, on and 0.46 or 0.37, 1)
+      G.rectangle("fill", R.x + 1, R.y + 1, R.w - 2, R.h - 2, 2, 2)
+      G.setColor(1, 1, 1, on and 0.9 or 0.6)
+      G.rectangle("line", R.x + 0.5, R.y + 0.5, R.w - 1, R.h - 1, 2, 2)
+      drawn = true
+    elseif key then
       local rh = R.h * 1.08
       local rw = R.w * 1.08
       G.setColor(1, 1, 1, on and 0.45 or 0.3)
@@ -2148,16 +2288,21 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
       G.setColor(1, 1, 1, 1)
       local _, _, qw, qh = rKeyQuad:getViewport()
       G.draw(key, rKeyQuad, R.x, R.y, 0, R.w / qw, R.h / qh)
-      -- (its letter white over the cap's own grey one, so it reads at this size)
-      if E.Font and E.Font.draw then
-        local lw = 5
-        if E.Font.measure then
-          local okW, w = pcall(E.Font.measure, "R", { small = true })
-          if okW and tonumber(w) then lw = tonumber(w) end
-        end
-        E.Font.draw("R", floor(R.x + (R.w - lw) / 2 + 0.5), R.y + U.TEXT_Y,
-          { small = true, colors = E.Font.COLOR.WHITE })
-      end
+      drawn = true
+    else
+      -- (a pill of the touch pad's look: its soft rim and a dark face)
+      local rh = R.h * 1.08
+      local rw = R.w + (rh - R.h)
+      G.setColor(1, 1, 1, on and 0.45 or 0.3)
+      G.rectangle("fill", R.x + (R.w - rw) / 2, R.y + (R.h - rh) / 2, rw, rh, rh * 0.5, rh * 0.5)
+      G.setColor(0.2, 0.2, 0.23, 1)
+      G.rectangle("fill", R.x + 1, R.y + 1, R.w - 2, R.h - 2, (R.h - 2) * 0.5, (R.h - 2) * 0.5)
+      drawn = true
+    end
+    -- (its label white, centred; over the touch pad's cap, white over its own grey R so it reads)
+    if drawn and E.Font and E.Font.draw then
+      E.Font.draw(L.text, floor(R.x + (R.w - L.lw) / 2 + 0.5), R.y + U.TEXT_Y,
+        { small = true, colors = E.Font.COLOR.WHITE })
     end
     G.setColor(1, 1, 1, 1)
   end
@@ -2166,6 +2311,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
   -- place in the game's picture (window units) taken to the battle's 240 x 160 as the game fits it
   function U.pointer(ev)
     if type(ev) ~= "table" or ev.phase ~= "pressed" then return false end
+    noteTouch(ev)
     -- (the Dynamax scene: a tap skips it, past its first moment)
     if scene and not scene.ended then
       if scene.t > U.SCENE.SKIP_AFTER then scene.skip = true end
@@ -2192,7 +2338,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     local B, R = U.BUTTON, U.RKEY
     local kx, ky = R.x - B.x, R.y - B.y
     local onCard = lx >= 0 and ly >= 0 and lx <= B.w and ly <= B.h
-    local onKey = lx >= kx and ly >= ky and lx <= kx + R.w and ly <= ky + R.h
+    local onKey = lx >= kx and ly >= ky and lx <= kx + U.rKeyWidth() and ly <= ky + R.h
     if not (onCard or onKey) then return false end
     local b = activeBattler(st)
     if not b or b.__mrDmax then return false end

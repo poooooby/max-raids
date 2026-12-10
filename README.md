@@ -105,8 +105,10 @@ Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
 - **A** picks, **B** goes back, and the **D-pad** moves the cursor.
 - **START** on the den screen starts the raid.
 - **SELECT** or **R** on the move list presses DYNAMAX.
-- In the game's own battles, **R** (or **START**) on the move list picks Dynamax. **A**, **B** or a
-  tap skips the Dynamax scene.
+- In the game's own battles, **R** (or **START**) on the move list picks Dynamax. The key beside the
+  DYNAMAX button shows what to press: the key R is bound to when you last used the keyboard (**E**
+  unless you changed it), **R** on a controller or the touch screen. **A**, **B** or a tap skips the
+  Dynamax scene.
 - Every button can also be tapped.
 
 ## 📦 Install

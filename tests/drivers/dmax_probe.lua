@@ -515,6 +515,60 @@ local function body(game, log)
   end
   U.wait(20)
   shot("d01_moves_dynamax")
+  -- the R key's label follows the device last pressed with and the bindings
+  do
+    local UI = Tt.dmaxUi
+    local Input = require("src.core.Input")
+    Input:keypressed("f13")
+    Input:keyreleased("f13")
+    local L = UI.rKeyLabel()
+    log(("  the R key on the keyboard: %s (cap %s, %d wide)"):format(L.text, tostring(L.cap), L.w))
+    check(L.dev == "key" and L.text == "E" and L.cap, "a key press: the R key shows the E key cap")
+    Input:applyBindings({ r = { key = "f" } })
+    L = UI.rKeyLabel()
+    check(L.text == "F" and L.cap, "R bound to F: the key cap shows F")
+    Input:applyBindings({ r = { key = "rctrl" }, l = { key = "e" } })
+    L = UI.rKeyLabel()
+    check(L.text == "RCTRL" and L.w > UI.RKEY.w, "E taken from R: right Ctrl's cap, wider")
+    U.wait(2)
+    shot("d01b_key_rctrl")
+    Input:applyBindings(game.options and game.options.bindings)
+    UI.setInputDevice("pad")
+    L = UI.rKeyLabel()
+    check(L.dev == "pad" and L.text == "R" and not L.cap, "a controller: R")
+    U.wait(2)
+    shot("d01c_pad")
+    UI.setInputDevice("touch")
+    L = UI.rKeyLabel()
+    check(L.text == "R" and not L.cap, "touch: the touch pad's R")
+    UI.setInputDevice("key")
+    U.wait(2)
+    -- the pair at a display scale of 125% / 150% (the scale stood in for): every pixel of it whole
+    local realDpi = love.graphics.getDPIScale
+    local P1 = UI.buttonPlace()
+    local n1 = P1.n
+    for _, d in ipairs({ 1.25, 1.5, 2 }) do
+      love.graphics.getDPIScale = function() return d end
+      local P = UI.buttonPlace()
+      local function whole(v) return math.abs(v * d - math.floor(v * d + 0.5)) < 1e-6 end
+      log(("  at %d%%: a pixel %.3f units (%.2f of the display's), corner %s,%s"):format(d * 100, P.n, P.n * d,
+        tostring(P.ox), tostring(P.oy)))
+      check(not P1.bar or (P.bar and whole(P.n) and whole(P.ox) and whole(P.oy) and P.n * d >= n1),
+        ("at %d%%: the button on whole pixels, no smaller"):format(d * 100))
+    end
+    love.graphics.getDPIScale = realDpi
+  end
+  -- the button just over the battle's bar: the cart's at row 112, WoobleView's own where it says
+  do
+    local P = Tt.dmaxUi.buttonPlace()
+    if not P.bar then
+      local W = game.mods.exports["gen3-hd-sprites"]
+      local row = W and type(W.barTop) == "function" and tonumber(W.barTop()) or 112
+      local B = Tt.dmaxUi.BUTTON
+      log(("  the battle's bar at row %d; the button's foot at row %d"):format(row, P.y + B.h))
+      check(P.y + B.h == row - 1, "the button sits just over the battle's bar")
+    end
+  end
   if omniSt and omniSt.widget then
     local L = omniSt.layout
     local r1 = L and L.moveRects and L.moveRects[1]
