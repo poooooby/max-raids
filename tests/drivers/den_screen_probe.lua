@@ -55,6 +55,13 @@ local function body(game, log)
   local function shot(name) log("shot", name, U.shot(game, dir .. "/" .. name .. ".png") and "ok" or "MISSING") end
   local function press(key) U.tap(game, key); U.wait(4) end
 
+  -- (the engine's touch pad: given back after the raid as it was before, whatever the PC's screens
+  -- did with it meanwhile - WoobOS's Boxes put it away and back in their own way)
+  local TC = package.loaded["src.core.TouchControls"] or require("src.core.TouchControls")
+  local padWas = TC.enabled
+  TC.enabled = true
+  local padBefore = TC.enabled
+  log("engine touch pad before the den: enabled", tostring(padBefore))
   check(R.openDen({ active = true, boss = os.getenv("PROBE_BOSS") or "CHARIZARD_4", stars = 4 }), "the den screen opens")
   local r = R.current()
   waitFor(function() return r.t > 0.5 end, 300)
@@ -213,6 +220,9 @@ local function body(game, log)
   shot("p11_raid")
   X.close()
   U.wait(10)
+  log("engine touch pad after the raid: enabled", tostring(TC.enabled))
+  check(TC.enabled == padBefore, "the engine's touch pad is back as it was after the raid")
+  TC.enabled = padWas
   -- a quiet den
   R.openDen({ active = false })
   U.wait(20)

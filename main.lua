@@ -609,7 +609,7 @@ return function(mod)
     if Raid and Raid.music_ then pcall(Raid.music_.update, love.timer and love.timer.getDelta() or 1 / 60) end
     -- (the game's summary over the raid: it draws itself, with the engine's touch pad)
     local up = Raid.active() and not Raid.summaryUp()
-    if PadHide then pcall(PadHide.apply, PadHide, up and not padOnSecond(), game) end
+    if PadHide then pcall(PadHide.apply, PadHide, up and not padOnSecond(), game, Raid.active()) end
     if up then
       local G = love.graphics
       local w = type(viewport) == "table" and viewport.width or G.getWidth()

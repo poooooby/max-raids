@@ -24,7 +24,12 @@ return function(mod)
       tostring(TC))
   end
 
-  function H:apply(active, game)
+  -- active: hide the pad. paused (with active false): the raid is still up but a screen of the game's
+  -- or another mod's stands over it (the summary, the PC, WoobOS's boxes), so the pad goes back for
+  -- the while and the value it had before the raid is kept. That value is taken once a raid: taken
+  -- again after a pause it could be another mod's own hiding (WoobOS puts the pad away while its
+  -- boxes are up and back only after our pause ended), and the pad stayed off after the raid.
+  function H:apply(active, game, paused)
     local tc = self.tc
     if not tc then
       if active and not self.warned then
@@ -34,21 +39,25 @@ return function(mod)
       return
     end
     if active then
-      if not self.hidden then
+      if not self.taken then
         self.prevEnabled = tc.enabled
-        self.hidden = true
+        self.taken = true
       end
+      self.hidden = true
       if tc.enabled ~= false then
         tc.enabled = false
         pcall(tc.reset, tc)
       end
-    elseif self.hidden then
+      return
+    end
+    if self.hidden then
       -- back exactly as it was before the raid (the options may not say: a launch flag can turn
       -- the pad on, and re-reading the options then left it off)
       self.hidden = false
       tc.enabled = self.prevEnabled
       if tc.enabled ~= false and tc.reset then pcall(tc.reset, tc) end
     end
+    if not paused then self.taken, self.prevEnabled = false, nil end
   end
 
   -- handler(phase, id, x, y, pressure) -> true when the surface took it

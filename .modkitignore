@@ -4,6 +4,7 @@ CLAUDE.md
 README.md
 .gitignore
 tests/dens_test.lua
+tests/pad_hide_test.lua
 tests/drivers/after_probe.lua
 tests/drivers/awaken_probe.lua
 tests/drivers/balance_probe.lua
