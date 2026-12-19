@@ -174,7 +174,11 @@ local function body(game, log)
   do
     local UI = Tt.dmaxUi
     local p0 = UI.buttonPlace()
-    check(not p0.bar and p0.x == UI.BUTTON.x and p0.y == UI.BUTTON.y and p0.k == 1,
+    -- (over WoobleView's own bar, which starts lower: BUTTON moved down by the difference)
+    local W = game.mods and game.mods.exports and game.mods.exports["gen3-hd-sprites"]
+    local barTop = W and type(W.barTop) == "function" and tonumber(W.barTop())
+    local wantY = UI.BUTTON.y + ((barTop and barTop > 112 and barTop <= 160) and (barTop - 112) or 0)
+    check(not p0.bar and p0.x == UI.BUTTON.x and p0.y == wantY and p0.k == 1,
       "the DYNAMAX button over the move menu while the bar is drawn")
     shot("v00a_button_menu")
     local vis = Ui.bottomUIVisible
@@ -193,7 +197,13 @@ local function body(game, log)
     game:pointerEvent("pressed", "mouse", "mouse", wx, wy)
     game:pointerEvent("released", "mouse", "mouse", wx, wy)
     U.wait(6)
-    check(Dm.sel[0] == true, "no bar: a tap on it there picks Dynamax")
+    if UI.cardHosted() then
+      -- (WoobleDex draws the button as its own gimmick card: the tap there is its own)
+      check(Dm.sel[0] ~= true, "no bar: WoobleDex has the button, our tap stands down")
+      UI.toggleDynamax()
+    else
+      check(Dm.sel[0] == true, "no bar: a tap on it there picks Dynamax")
+    end
     Dm.sel[0] = nil
     Ui.bottomUIVisible = vis
     U.wait(6)
