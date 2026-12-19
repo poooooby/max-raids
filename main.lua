@@ -141,6 +141,7 @@ return function(mod)
   local makeDmax = loadSibling(mod, "src/dmax.lua")
   local makeDmaxUi = loadSibling(mod, "src/dmax_ui.lua")
   local makeDmaxPad = loadSibling(mod, "src/dmax_pad.lua")
+  local makeGearBattle = loadSibling(mod, "src/gear_battle.lua")
   local makeBattleWeather = loadSibling(mod, "src/battle_weather.lua")
   if not (N and Bosses and Sprites and makeScene and makePad and makeRaid) then
     mod.log:error("Galar Rising is missing files; it stays off -- reinstall the mod")
@@ -436,6 +437,21 @@ return function(mod)
             ui.padStep = function() return pad.step() end
           else
             mod.log:warn("dynamax: its move pad failed to build: %s", tostring(pad))
+          end
+        end
+        -- (a Kanto Gear with the battleUi API draws the Max Moves and the DYNAMAX button in its own
+        -- battle view instead: src/gear_battle.lua; the pad above is then never wanted)
+        if makeGearBattle then
+          local okG, gb = pcall(function()
+            local gear = mod.find and mod:find("kanto_gear")
+            local battleUi = gear and gear.exports and gear.exports.battleUi
+            if type(battleUi) ~= "table" or battleUi.api ~= 1 then return nil end
+            return makeGearBattle(mod, { api = battleUi, dmax = Dmax, ui = ui, T = T })
+          end)
+          if not okG then
+            mod.log:warn("dynamax: the Kanto Gear battle view hookup failed: %s", tostring(gb))
+          elseif type(gb) == "table" and gb.installed then
+            mod.log:info("dynamax: the DYNAMAX button and Max Moves in Kanto Gear's battle view")
           end
         end
         if makeBattleWeather then
@@ -774,8 +790,13 @@ return function(mod)
         end,
         available = function() return false end,
         open = function() return false end,
-        -- (and while a Dynamax move is chosen with the Gear's battle on its screen: our pad has it)
-        shown = function() return Raid.active() or (DmaxPad ~= nil and DmaxPad.shown()) end,
+        -- (and while a Dynamax move is chosen with the Gear's battle on its screen: our pad has it -
+        -- not with a Gear that has the battleUi API, which draws Dynamax itself: src/gear_battle.lua)
+        shown = function()
+          if Raid.active() then return true end
+          if DmaxUi and DmaxUi.gearHost ~= nil then return false end
+          return DmaxPad ~= nil and DmaxPad.shown()
+        end,
       })
       if okReg and registered == true then
         mod.log:info("Kanto Gear stands down while a raid is up (store module, no tile)")

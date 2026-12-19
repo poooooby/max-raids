@@ -9,6 +9,8 @@
 -- over. Where: the Gear's second screen (its DISPLAY MODE separate, a display there: pushed as the
 -- raids' pad is, src/screen2.lua), else the room the game's picture leaves in the window. A tap is
 -- the battle's own button press (src/dmax_ui.lua U.press): the cursor and the pad never disagree.
+-- A Gear with the battleUi API (the Gear Link build) needs none of this: it draws the Max Moves and
+-- the DYNAMAX button in its own view (src/gear_battle.lua), and the pad is never wanted there.
 --   P = dmaxPad(mod, { dmax, ui, Pad, battle, T, gearOption = function(key), makeScreen2 })
 --   P.wanted() ; P.step(now) (the update step) ; P.drawMain(viewport) (render.hud) ; P.pointer(ev)
 local floor, max, min = math.floor, math.max, math.min
@@ -52,6 +54,9 @@ return function(mod, deps)
   -- the player choosing a Dynamax move or its target now (the Gear's battle view on its screen)
   function P.wanted()
     if not P.gearView() then return false end
+    -- (a Gear with the battleUi API draws the Max Moves and the DYNAMAX button in its own view:
+    -- src/gear_battle.lua; this pad is for a Gear without it)
+    if U.gearHost ~= nil then return false end
     engine()
     local Ui = E.Ui
     local st = Ui and Ui._st

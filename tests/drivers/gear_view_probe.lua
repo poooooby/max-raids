@@ -6,6 +6,9 @@
 --   chosen; the next turn, Dynamaxed, it is up at once (v02); Back gives it back.
 --   SEPARATE SCREENS (a second display stood in for): the pad pushed there (v03 a frame), a tap on
 --   it picks the move.
+--   With a Gear that has the battleUi API installed (the Gear Link build) the pad is never wanted:
+--   R picks Dynamax, the Gear's cards are the Max Moves, its button puts it back (v00), and the run
+--   ends there.
 --   SHOT_DIR=<dir> POKEPORT_GAME=emerald POKEPORT_VERSION=emerald \
 --   POKEPORT_DRIVER=mods/max_raids/tests/drivers/gear_view_probe.lua love .
 local U = require("tests.drivers.util")
@@ -118,6 +121,29 @@ local function body(game, log)
     if st.enemy and st.enemy.mon then st.enemy.mon.maxHp, st.enemy.mon.hp = 999, 999 end
   end
   sturdy()
+
+  -- A Gear with the battleUi API (the Gear Link build; src/gear_battle.lua): it draws the DYNAMAX
+  -- button and the Max Moves in its own view, so the pad never comes. R still picks Dynamax.
+  if Tt.dmaxUi.gearHost ~= nil then
+    local gear = game.mods.exports.kanto_gear
+    local battleUi = gear and gear.battleUi
+    check(battleUi ~= nil and battleUi.api == 1, "GEAR LINK: the Gear's battleUi")
+    check(toMoves(), "GEAR LINK: the move menu")
+    U.tap(game, "r")
+    U.wait(10)
+    check(Tt.dmaxUi.dynamaxPicked(), "GEAR LINK: R picks Dynamax")
+    check(not P.wanted() and not P.shown(), "GEAR LINK: no pad in the Gear's place")
+    local card = Tt.dmaxUi.gearCard(1)
+    check(card ~= nil and card.name ~= nil and (card.power or 0) > 0,
+      "GEAR LINK: the Gear's first card is a Max Move (" .. tostring(card and card.name) .. ")")
+    check(Tt.dmaxUi.toggleDynamax() and not Tt.dmaxUi.dynamaxPicked(), "GEAR LINK: the Gear's button puts it back")
+    shot("v00_gear_link")
+    Tt.gearOptions(nil)
+    Battle.abort("run")
+    waitFor(function() return not Battle.isActive() end, 600)
+    log(("%d failures"):format(fails))
+    return
+  end
 
   -- a tap on one of the pad's buttons in the window (its rect + the button's place in it)
   local W = Tt.pad.sWhere

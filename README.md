@@ -72,7 +72,9 @@ Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
   Pokémon. When a Max Move brings the weather, the game's own weather animation plays at once.
 - 📟 **Kanto Gear's GEAR battle view:** while you choose a Dynamax move, a Max Move pad takes the
   Gear's screen (its second screen, its half of the window, or the whole screen, as its Display Mode
-  is set), then hands it back.
+  is set), then hands it back. With a Gear that has the battle extensions API (the Gear Link build),
+  the Gear draws it all itself instead: the DYNAMAX button over its move cards, the Max Moves on
+  them, a DYNAMAX mark on a giant's card.
 - 🖥️ **OmniUI:** with its modern battle screen, the DYNAMAX button sits just over its battle panel,
   as on the game's own screen, its move cards show the Max Moves with their power, accuracy and
   whether they hit physically or specially, its battle screen steps aside while the Dynamax scene

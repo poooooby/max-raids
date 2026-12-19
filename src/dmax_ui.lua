@@ -1795,6 +1795,15 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     G.setColor(1, 1, 1, 1)
   end
 
+  -- Kanto Gear's battle view (src/gear_battle.lua sets U.gearHost to its battleUi hosting()):
+  -- whether it has the move menu now - its button, cards and taps then stand in for ours
+  U.gearHost = nil
+  function U.gearHosted()
+    local f = U.gearHost
+    if type(f) ~= "function" then return false end
+    local ok, on = pcall(f)
+    return ok and on == true
+  end
   -- another mod drawing the DYNAMAX button in its own look (main.lua's exports.dynamaxButton.host:
   -- WoobleDex's battle gimmick card): while its fn() says so, ours is not drawn nor tapped (R and
   -- START stay ours)
@@ -1806,7 +1815,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     return ok and on == true
   end
 
-  -- Dynamax picked or put back for the one choosing (R or START, a tap on the button, another mod's
+  -- Dynamax picked or put back for the one choosing (R or START, a tap on the button, Kanto Gear's
   -- button): -> whether it changed (false: nothing to pick here, the key goes on to the game)
   function U.toggleDynamax()
     engine()
@@ -1971,19 +1980,32 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     c.mrClass = power == 0 and "STATUS" or Dm.baseClass(base)
     return c
   end
-  local function omniCard(_, i)
-    if not U.omniOn() then return nil end
+  -- slot i's Max Move card from `cards` (one set a reader: OmniUI's, Kanto Gear's), or nil
+  local function maxCard(cards, i)
     engine()
     local st = E.Ui and E.Ui._st
     if not (st and st.__mr and st.__mr.allowed and moveMode()) then return nil end
     i = tonumber(i)
-    local c = i and oCards[i]
+    local c = i and cards[i]
     if not c then return nil end
     local vb, list = maxView(st)
     if not vb then return nil end
     local mv = list[i]
     if not mv or mv == 0 or mv == "" then return nil end
     if c.num ~= mv or c.base ~= cache.base[i] or c.mon ~= cache.mon then fillCard(c, i, vb) end
+    return c
+  end
+  -- Kanto Gear's move cards (src/gear_battle.lua): the same card, its class named as the Gear reads it
+  local gCards = { {}, {}, {}, {} }
+  function U.gearCard(i)
+    local c = maxCard(gCards, i)
+    if c then c.category = c.mrClass end
+    return c
+  end
+  local function omniCard(_, i)
+    if not U.omniOn() then return nil end
+    local c = maxCard(oCards, i)
+    if not c then return nil end
     return c
   end
   -- (its details card's category: the class our card carries)
@@ -2227,8 +2249,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
   end
   local paintButton
   function U.drawOverlay(st)
-    -- (another mod draws it in its own look: U.cardHost)
-    if U.cardHosted() then return end
+    -- (Kanto Gear's battle view has the move menu: its own button stands in - src/gear_battle.lua)
+    if U.gearHosted() or U.cardHosted() then return end
     local on = buttonOn(st)
     if on == nil then return end
     local P0 = U.buttonPlace()
@@ -2250,7 +2272,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     local st = Ui and Ui._st
     if not (st and st.__mr and st.__mr.allowed and E.Battle and E.Battle.isActive and E.Battle.isActive()) then return end
     if scene and not scene.ended then return end
-    if U.cardHosted() then return end
+    if U.gearHosted() or U.cardHosted() then return end
     local on = buttonOn(st)
     if on == nil then return end
     local P0 = U.buttonPlace()
@@ -2353,8 +2375,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
       return true
     end
     if not ev.insideGame then return false end
-    -- (another mod draws it in its own look: a tap there is its own)
-    if U.cardHosted() then return false end
+    -- (Kanto Gear's battle view has the move menu: a tap there is the Gear's)
+    if U.gearHosted() or U.cardHosted() then return false end
     engine()
     local Ui = E.Ui
     local st = Ui and Ui._st
