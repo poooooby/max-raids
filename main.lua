@@ -804,6 +804,17 @@ return function(mod)
   end
   mod.exports.dens = Dens
   mod.exports.achievements = Achievements
+  -- the DYNAMAX button for another mod to draw in its own look (WoobleDex's battle gimmick card):
+  -- whether it shows and is picked, a press (as R), and host(fn): fn() -> true while it draws it
+  if DmaxUi then
+    mod.exports.dynamaxButton = {
+      api = 1,
+      shown = function() return DmaxUi.buttonShown() == true end,
+      picked = function() return DmaxUi.dynamaxPicked() == true end,
+      toggle = function() return DmaxUi.toggleDynamax() == true end,
+      host = function(fn) DmaxUi.cardHost = type(fn) == "function" and fn or nil end,
+    }
+  end
   -- the raid API for other mods (docs/RAID_API.md): connect(mod) -> a handle for its bosses, dens
   -- and raids
   if Api then

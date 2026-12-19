@@ -109,6 +109,8 @@ Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
   DYNAMAX button shows what to press: the key R is bound to when you last used the keyboard (**E**
   unless you changed it), **R** on a controller or the touch screen. **A**, **B** or a tap skips the
   Dynamax scene.
+- With WoobleDex 1.26.1 or newer, WoobleDex draws the DYNAMAX button in the look of its own
+  Mega Evolution, Z-Move and Tera buttons.
 - Every button can also be tapped.
 
 ## 📦 Install

@@ -1090,15 +1090,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
       local b = activeBattler(st)
       local id = b and E.State.idOf(b)
       if b and not b.__mrDmax and E.Ui._mode == "moves" and (input:wasPressed("start") or input:wasPressed("r")) then
-        if Dm.sel[id] then
-          Dm.sel[id] = nil
-        elseif Dm.can(st, b) then
-          Dm.sel[id] = true
-        else
-          return handleInput(input, ...)
-        end
-        if E.Audio and E.Audio.playSe and E.Se then pcall(E.Audio.playSe, E.Se.SE_SELECT) end
-        return true
+        if U.toggleDynamax() then return true end
+        return handleInput(input, ...)
       end
       local vb, list = maxView(st)
       if not vb then return handleInput(input, ...) end
@@ -1802,6 +1795,45 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     G.setColor(1, 1, 1, 1)
   end
 
+  -- another mod drawing the DYNAMAX button in its own look (main.lua's exports.dynamaxButton.host:
+  -- WoobleDex's battle gimmick card): while its fn() says so, ours is not drawn nor tapped (R and
+  -- START stay ours)
+  U.cardHost = nil
+  function U.cardHosted()
+    local f = U.cardHost
+    if type(f) ~= "function" then return false end
+    local ok, on = pcall(f)
+    return ok and on == true
+  end
+
+  -- Dynamax picked or put back for the one choosing (R or START, a tap on the button, another mod's
+  -- button): -> whether it changed (false: nothing to pick here, the key goes on to the game)
+  function U.toggleDynamax()
+    engine()
+    local Ui = E.Ui
+    local st = Ui and Ui._st
+    if not (st and st.__mr and st.__mr.allowed and Ui._mode == "moves") then return false end
+    local b = activeBattler(st)
+    if not b or b.__mrDmax then return false end
+    local id = E.State.idOf(b)
+    if Dm.sel[id] then
+      Dm.sel[id] = nil
+    elseif Dm.can(st, b) then
+      Dm.sel[id] = true
+    else
+      return false
+    end
+    if E.Audio and E.Audio.playSe and E.Se then pcall(E.Audio.playSe, E.Se.SE_SELECT) end
+    return true
+  end
+  -- whether Dynamax is picked for the one choosing now
+  function U.dynamaxPicked()
+    engine()
+    local st = E.Ui and E.Ui._st
+    local b = st and activeBattler(st)
+    return b ~= nil and Dm.sel[E.State.idOf(b)] == true
+  end
+
   -- a button pressed for the battle at its next update (A, B, R: src/dmax_pad.lua's taps)
   function U.press(key)
     if type(key) ~= "string" then return false end
@@ -2195,6 +2227,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
   end
   local paintButton
   function U.drawOverlay(st)
+    -- (another mod draws it in its own look: U.cardHost)
+    if U.cardHosted() then return end
     local on = buttonOn(st)
     if on == nil then return end
     local P0 = U.buttonPlace()
@@ -2216,6 +2250,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     local st = Ui and Ui._st
     if not (st and st.__mr and st.__mr.allowed and E.Battle and E.Battle.isActive and E.Battle.isActive()) then return end
     if scene and not scene.ended then return end
+    if U.cardHosted() then return end
     local on = buttonOn(st)
     if on == nil then return end
     local P0 = U.buttonPlace()
@@ -2318,6 +2353,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
       return true
     end
     if not ev.insideGame then return false end
+    -- (another mod draws it in its own look: a tap there is its own)
+    if U.cardHosted() then return false end
     engine()
     local Ui = E.Ui
     local st = Ui and Ui._st
@@ -2340,14 +2377,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     local onCard = lx >= 0 and ly >= 0 and lx <= B.w and ly <= B.h
     local onKey = lx >= kx and ly >= ky and lx <= kx + U.rKeyWidth() and ly <= ky + R.h
     if not (onCard or onKey) then return false end
-    local b = activeBattler(st)
-    if not b or b.__mrDmax then return false end
-    local id = E.State.idOf(b)
-    if Dm.sel[id] then Dm.sel[id] = nil
-    elseif Dm.can(st, b) then Dm.sel[id] = true
-    else return false end
-    if E.Audio and E.Audio.playSe and E.Se then pcall(E.Audio.playSe, E.Se.SE_SELECT) end
-    return true
+    return U.toggleDynamax()
   end
 
   -- the Dynamax Band's Bag icon: its picture (48 x 48, the art's double size) halved to the Bag's
