@@ -14,7 +14,7 @@
     "engine_internals"
   ],
   "dependencies": [
-    "national_dex_gen3@>=1.6.3",
+    "national_dex_gen3@>=1.19.5",
     "g9-battle-sprites-gen3@>=1.5.4"
   ],
   "optional_dependencies": [

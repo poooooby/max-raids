@@ -63,8 +63,9 @@ Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
 - 💎 **Dynamax Crystals** let you call a legendary or mythical Pokémon at any den.
 - 🔴 **Dynamax in your own battles:** the dens' awakening gives you a Dynamax Band. In Gym Leader,
   Elite Four, Champion and rival battles (or wherever the DYNAMAX option says), one of your Pokémon
-  can Dynamax once per battle for three turns. A short scene plays as it grows, always at normal speed even when the battle is sped up: your Pokémon returns to its ball, you raise the band,
-  and the giant bursts out of a giant ball. Its moves become Max Moves, with their weather, terrain
+  can Dynamax once per battle for three turns. A short scene plays as it grows, always at normal
+  speed even when the battle is sped up: your Pokémon returns to its ball, you raise the band, and
+  the giant bursts out of a giant ball. Its moves become Max Moves, with their weather, terrain
   and stat changes. A Pokémon with the Gigantamax Factor Gigantamaxes and uses its G-Max Move. A
   Dynamaxed Pokémon glows red under a drifting Dynamax pattern.
 - 🌦️ **Weather and terrain you can see:** in the game's own battles, rain, harsh sunlight, a
@@ -115,9 +116,11 @@ Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
 
 ## 📦 Install
 
-1. Install [WoobleDex](https://github.com/poooooby/national_dex_gen3) and
-   [WoobleSpritePack](https://github.com/poooooby/g9-battle-sprites-gen3).
-2. Download `max_raids-X.Y.Z.zip` from the latest release and add it in Gen1Recomp's mod manager.
+1. Download `max_raids-X.Y.Z.zip` from the latest release and import it in Gen1Recomp's mod
+   manager (**MODS > Import mod .zip**).
+2. If [WoobleDex](https://github.com/poooooby/national_dex_gen3) or
+   [WoobleSpritePack](https://github.com/poooooby/g9-battle-sprites-gen3) is missing, the mod
+   manager offers to download it.
 3. Turn on Galar Rising for a Gen 3 game.
 
 ## 👏 Credits
