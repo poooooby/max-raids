@@ -39,6 +39,7 @@ return {
   ["EXIT"] = "やめる",
   ["START"] = "スタート",
   -- src/dens.lua
+  ["A wormhole hums with a strange energy..."] = "ワームホールが ふしぎな ちからで うなっている……",
   ["A powerful force shakes the region..."] = "ちからづよい なにかが ちほうを ゆらしている……",
   ["Pillars of light are rising from\nPOKéMON DENS along the routes!"] = "どうろの ポケモンの すあなから\nひかりの はしらが たちのぼっている！",
   -- src/pad.lua

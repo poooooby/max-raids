@@ -53,6 +53,7 @@ return {
   -- src/dens.lua
   ["A powerful force shakes the region..."] = "A powerful force shakes the region...",
   ["Pillars of light are rising from\nPOKéMON DENS along the routes!"] = "Pillars of light are rising from\nPOKéMON DENS along the routes!",
+  ["A wormhole hums with a strange energy..."] = "A wormhole hums with a strange energy...",
   -- src/dmax.lua
   ["%s was surrounded by fire!"] = "%s was surrounded by fire!",
   ["%s got caught in a vortex of water!"] = "%s got caught in a vortex of water!",

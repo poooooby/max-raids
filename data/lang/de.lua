@@ -39,6 +39,7 @@ return {
   ["EXIT"] = "ENDE",
   ["START"] = "START",
   -- src/dens.lua
+  ["A wormhole hums with a strange energy..."] = "Ein Wurmloch summt vor seltsamer Energie...",
   ["A powerful force shakes the region..."] = "Eine gewaltige Kraft erschüttert die Region...",
   ["Pillars of light are rising from\nPOKéMON DENS along the routes!"] = "Lichtsäulen steigen aus den\nPOKéMON-NESTERN an den Routen auf!",
   -- src/pad.lua
