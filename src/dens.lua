@@ -21,7 +21,8 @@ return function(mod, deps)
   local T = (deps and deps.T) or setmetatable({ mark = function(s) return s end, c = function(_, s, ...) return plainWords(s, ...) end,
     game = plainWords, t = plainWords }, { __call = function(_, s, ...) return plainWords(s, ...) end })
   -- the den's sprites: active / spent (assets/den/), drawn over grass (no grass in front of it yet)
-  Dn.SPRITE = { active = "MAX_RAIDS_DEN", spent = "MAX_RAIDS_DEN_SPENT" }
+  -- (ultra: an Ultra Wormhole's cell, its scorched ground; the portal itself is a field actor)
+  Dn.SPRITE = { active = "MAX_RAIDS_DEN", spent = "MAX_RAIDS_DEN_SPENT", ultra = "MAX_RAIDS_DEN_ULTRA" }
   -- the sprites are 16 x 16, one tile. Gen 3 draws the anchor's row 12 px down the tile, so row 12
   -- puts the den on its own tile exactly
   Dn.SIZE = 16
@@ -161,7 +162,7 @@ return function(mod, deps)
     den.day = day
     den.done = nil
     den.active = rnd() < D.ACTIVE
-    if not den.active then den.stars, den.boss, den.rare = nil, nil, nil; return den end
+    if not den.active then den.stars, den.boss, den.rare, den.ultra = nil, nil, nil, nil; return den end
     local tiersOk = Dn.starsFor(badges)
     den.stars = tiersOk[rnd(1, #tiersOk)]
     den.rare = rnd() < (D.RARE or 0)
@@ -171,6 +172,13 @@ return function(mod, deps)
       den.rare = true
       local list = Dn.tier(den.stars)
       den.boss = list[rnd(1, max(1, #list))]
+    end
+    -- (an Ultra Wormhole instead, from U.BADGES badges: drawn last, so a den's raid rolls as before)
+    den.ultra = nil
+    local U = D.ULTRA
+    if U and (tonumber(badges) or 0) >= U.BADGES and rnd() < U.CHANCE then
+      den.ultra = U.COLORS[rnd(1, #U.COLORS)]
+      den.stars, den.boss, den.rare = nil, nil, nil
     end
     return den
   end
@@ -399,6 +407,7 @@ return function(mod, deps)
 
   -- (another mod's den may name its own sprites: { active, spent })
   local function spriteFor(den)
+    if den.ultra then return Dn.SPRITE.ultra end
     local own = den.sprite
     if type(own) == "table" then
       if Dn.isLive(den) then return own.active or Dn.SPRITE.active end
@@ -887,6 +896,152 @@ return function(mod, deps)
     return a
   end
 
+  -- ------- an Ultra Wormhole: a sphere of light standing on the den's cell, a white-hot core, a
+  -- cracked-glass sheen and a dark smoky rim turning round it (the white one throws lightning),
+  -- one shader on a quad; plain circles without shaders. SIZE px across, R / RIM the sphere's and
+  -- the smoke's radius in halves of it, LIFT px from the cell's foot to its middle
+  Dn.PORTAL = { SIZE = 88, R = 0.46, RIM = 0.66, LIFT = 26,
+    COLORS = {
+      red = { 1, 0.32, 0.22 }, blue = { 0.25, 0.55, 1 }, green = { 0.3, 1, 0.55 },
+      yellow = { 1, 0.85, 0.2 }, white = { 0.75, 0.85, 1 },
+    } }
+  local PORTAL_GLSL = [[
+    uniform float time;
+    uniform vec3 col;
+    uniform float bolts;
+    uniform float R;
+    uniform float RIM;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p) {
+      vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                 mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+    float fbm(vec2 p) { return 0.55 * noise(p) + 0.3 * noise(p * 2.1) + 0.15 * noise(p * 4.3); }
+    // distance to the nearest cell edge of a jittered grid (cracked glass)
+    float cracks(vec2 p) {
+      vec2 i = floor(p); vec2 f = fract(p);
+      float d1 = 8.0; float d2 = 8.0;
+      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        vec2 g = vec2(float(x), float(y));
+        vec2 o = vec2(hash(i + g), hash(i + g + 17.0));
+        float d = length(g + o - f);
+        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+      }
+      return d2 - d1;
+    }
+    uniform float px;
+    vec4 effect(vec4 color, Image tex, vec2 uv, vec2 sc) {
+      // (on the game's own pixel grid, as the field's art is)
+      uv = (floor(uv * px) + 0.5) / px;
+      vec2 p = uv * 2.0 - 1.0;
+      float r = length(p);
+      float ang = atan(p.y, p.x);
+      vec4 o = vec4(0.0);
+      // the smoke: a dark ring turning round the sphere, ragged at its edge
+      float sw = fbm(vec2(ang * 2.0 + time * 0.7 + r * 5.0, r * 5.0 - time * 0.9));
+      float edge = RIM * (0.86 + 0.22 * sw);
+      float smoke = (1.0 - smoothstep(edge - 0.08, edge, r)) * (0.55 + 0.45 * sw);
+      o = vec4(vec3(0.02, 0.02, 0.07) + col * 0.05, smoke * 0.92);
+      // lightning (white): arcs out from the sphere, jumping a few times a second
+      if (bolts > 0.5) {
+        float jump = floor(time * 7.0);
+        for (int k = 0; k < 8; k++) {
+          float a0 = float(k) * 0.785 + hash(vec2(float(k), jump)) * 0.6;
+          float jag = (noise(vec2(r * 9.0, float(k) * 3.1 + jump)) - 0.5) * 0.9;
+          float da = abs(mod(ang - a0 - jag * (r - R) + 3.14159, 6.28318) - 3.14159) * r;
+          float reach = R + 0.45 * hash(vec2(float(k) + 5.0, jump));
+          float on = (1.0 - smoothstep(0.012, 0.03, da)) * step(R * 0.9, r) * (1.0 - smoothstep(reach - 0.1, reach, r));
+          o.rgb = mix(o.rgb, vec3(0.85, 0.92, 1.0), on);
+          o.a = max(o.a, on);
+        }
+      }
+      // the sphere: lit from its heart, the cracked sheen over it, its limb in its colour
+      if (r < R) {
+        float q = r / R;
+        float z = sqrt(max(0.0, 1.0 - q * q));
+        vec2 s = p / R / (0.35 + z) * 2.6 + vec2(time * 0.04, -time * 0.03);
+        float crack = 1.0 - smoothstep(0.0, 0.07, cracks(s));
+        float heart = pow(1.0 - q, 1.4);
+        vec3 c = mix(col * 0.8, vec3(1.0), smoothstep(0.2, 0.85, heart * 1.3));
+        c = mix(c, min(col * 1.4 + 0.25, vec3(1.0)), crack * 0.55 * (1.0 - heart));
+        c += col * 0.3 * smoothstep(0.65, 1.0, q);
+        c *= 0.94 + 0.06 * sin(time * 8.0);
+        float a = 1.0 - smoothstep(R - 0.025, R, r);
+        o = vec4(mix(o.rgb, c, a), max(o.a, a));
+      }
+      return vec4(o.rgb, o.a) * color;
+    }
+  ]]
+  local portalShader, portalMesh, portalSent
+  local function portalArt(G)
+    if portalShader == nil then
+      local ok, sh = pcall(G.newShader, PORTAL_GLSL)
+      portalShader = ok and sh or false
+      if not ok then mod.log:warn("dens: the Ultra Wormhole's shader failed, plain circles instead: %s", tostring(sh)) end
+      local okM, m = pcall(G.newMesh, {
+        { 0, 0, 0, 0 }, { 1, 0, 1, 0 }, { 1, 1, 1, 1 }, { 0, 1, 0, 1 },
+      }, "fan", "static")
+      portalMesh = okM and m or false
+      if portalShader then
+        portalShader:send("R", Dn.PORTAL.R)
+        portalShader:send("RIM", Dn.PORTAL.RIM)
+        portalShader:send("px", Dn.PORTAL.SIZE)
+      end
+    end
+    return portalShader, portalMesh
+  end
+  local portals = {}
+  local function portalActor(key, den, i)
+    local a = portals[key]
+    if not a then
+      a = { kind = "max_raids_portal", i = 93000 + i, elevation = 3, oamPriority = 1 }
+      a.draw = function(self, camX, camY)
+        local G = love and love.graphics
+        if not G then return end
+        Dn.portalDraws = (Dn.portalDraws or 0) + 1
+        local P = Dn.PORTAL
+        local c = P.COLORS[self.color] or P.COLORS.white
+        local t = love.timer and love.timer.getTime() or 0
+        local cx = floor(self.x + 8 - camX)
+        local foot = floor(self.y + 16 - camY)
+        local cy = foot - P.LIFT
+        local pr, pg, pb, pa = G.getColor()
+        -- its light on the ground under it
+        G.setColor(c[1], c[2], c[3], 0.22 + 0.05 * math.sin(t * 3))
+        G.ellipse("fill", cx, foot - 2, 18, 5)
+        local sh, mesh = portalArt(G)
+        local size = P.SIZE
+        if sh and mesh then
+          sh:send("time", t % 1000)
+          -- (the colour a table: sent only when another wormhole's differs)
+          if portalSent ~= self.color then
+            portalSent = self.color
+            sh:send("col", c)
+            sh:send("bolts", self.color == "white" and 1 or 0)
+          end
+          local prev = G.getShader()
+          G.setShader(sh)
+          G.setColor(1, 1, 1, 1)
+          G.draw(mesh, cx - size / 2, cy - size / 2, 0, size, size)
+          G.setShader(prev)
+        else
+          local half = size / 2
+          G.setColor(0.03, 0.03, 0.08, 0.85)
+          G.circle("fill", cx, cy, half * P.RIM)
+          G.setColor(c[1], c[2], c[3], 1)
+          G.circle("fill", cx, cy, half * P.R)
+          G.setColor(1, 1, 1, 1)
+          G.circle("fill", cx, cy, half * P.R * 0.5)
+        end
+        G.setColor(pr, pg, pb, pa)
+      end
+      portals[key] = a
+    end
+    a.x, a.y, a.sortY, a.color = den.x * 16, den.y * 16, den.y * 16 + 15.5, den.ultra
+    return a
+  end
+
   -- ------- hooks
 
   function Dn.install()
@@ -895,7 +1050,11 @@ return function(mod, deps)
       local id = eo and eo.def and eo.def.id
       local den = id and Dn.byObject(id)
       if den then
-        if deps.open then pcall(deps.open, den) end
+        -- (an Ultra Wormhole: Ultra Space's ride, main's deps.openUltra)
+        if den.ultra and Dn.isLive(den) then
+          if deps.openUltra then pcall(deps.openUltra, den)
+          else pcall(mod.world.queueScript, mod.world, { { "text", T.game(T.mark("A wormhole hums with a strange energy...")) } }) end
+        elseif deps.open then pcall(deps.open, den) end
         return
       end
       return next(game, eo)
@@ -943,7 +1102,8 @@ return function(mod, deps)
           for k = j + 1, n do actors[k] = nil end
           for i, den in ipairs(list or NONE) do
             if Dn.isLive(den) then
-              actors[#actors + 1] = beamActor(mapId .. ":" .. i, den, i)
+              if den.ultra then actors[#actors + 1] = portalActor(mapId .. ":" .. i, den, i)
+              else actors[#actors + 1] = beamActor(mapId .. ":" .. i, den, i) end
             end
           end
           -- (another mod's: beam = false draws none)

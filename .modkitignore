@@ -6,6 +6,7 @@ README.md
 tests/dens_test.lua
 tests/pad_hide_test.lua
 tests/ultra_model_test.lua
+tests/drivers/ultra_portal_probe.lua
 tests/gear_battle_test.lua
 tests/drivers/after_probe.lua
 tests/drivers/awaken_probe.lua

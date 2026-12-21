@@ -122,8 +122,10 @@ N.RAID = {
   -- water round a den out on the water (3: a 7x7, a larger body, never a channel); RESERVE_PAD cells round
   -- an NPC's or a trainer's wander area, SIGHT_PAD past a trainer's sight
   -- RARE: the share of active dens with a purple beam (a Gigantamax boss); the rest are red, a
-  -- Pokemon of the route Dynamaxed
-  DENS = { MIN = 1, MAX = 2, ACTIVE = 0.7, RARE = 0.1, EDGE = 3, WARP_GAP = 4, SPREAD = 8, TRIES = 400,
+  -- Pokemon of the route Dynamaxed. ULTRA: from BADGES badges, the share of active dens that are an
+  -- Ultra Wormhole instead (Ultra Space's ride, src/dens.lua), in one of COLORS
+  DENS = { MIN = 1, MAX = 2, ACTIVE = 0.7, RARE = 0.1,
+    ULTRA = { CHANCE = 0.08, BADGES = 8, COLORS = { "red", "blue", "green", "yellow", "white" } }, EDGE = 3, WARP_GAP = 4, SPREAD = 8, TRIES = 400,
     PASSES = {
       { name = "clear", open = 2, ground = 1 },
       { name = "water", water = 3 },
@@ -155,6 +157,7 @@ N.EVIDENCE = {
   ["RAID.DENS.RARE"] = { class = "inferred", source = "Sword / Shield: a den's beam is red (its common pool) or purple (its rare pool, where the Gigantamax Pokemon are); ~10% purple by players' counts (GameFAQs), no datamined figure", confidence = "low" },
   ["RAID.SHINY"] = { class = "verified", source = "Bulbapedia 'Shiny Pokemon' (Gen VIII: Max Raid Battles 1/4096, the Shiny Charm not applying; Dynamax Adventures 1/300, 1/100 with the Shiny Charm - Gen 3 has none); Serebii 'Dynamax Adventures'", confidence = "high" },
   ["RAID.BADGE_STARS"] = { class = "verified", source = "Sword / Shield's star range by badges (0: 1, 1-2: 1-2, 3: 1-3, 4: 2-3, 5-6: 3-4, 7-8: 3-5; Smogon's SwSh shiny hunting guide); the pick within a range is even (the game weights per den)", confidence = "medium" },
+  ["RAID.DENS.ULTRA"] = { class = "ours", source = "Wooble 2026-12-21: Ultra Wormholes in the overworld lead to Ultra Space's ride (Ultra Sun / Moon's Ultra Warp Ride); how often, from how many badges, and their colours in the overworld are ours", confidence = "high" },
   ["RAID.DENS"] = { class = "ours", source = "Wooble 2026-10-26: dens generated on the routes, seeded per save, refreshing daily", confidence = "high" },
 }
 
