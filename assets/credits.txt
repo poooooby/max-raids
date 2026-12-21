@@ -55,3 +55,12 @@ Lucidious89's [DBK] Dynamax plugin for Pokémon Essentials (Graphics/Items/DYNAM
 Graphics/Plugins/Dynamax/icon_dynamax.png, Graphics/Plugins/Dynamax/Patterns/dynamax.png). The
 Dynamax scene follows that plugin's Dynamax animation, drawn anew.
 The Dynamax scene's sounds are the game's own, played from the player's cartridge.
+
+---------------------------------------------
+Ultra Space's Solgaleo and Lunala 3D models (assets/ultra/, data/ultra_models.lua): "Solgaleo" and
+"Lunala- Minecraft Bedrock model" by Galanodel (https://sketchfab.com/Galanodel), licensed under
+CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/):
+https://sketchfab.com/3d-models/solgaleo-9ee02368ea2c462fb54a2e4211363a1e
+https://sketchfab.com/3d-models/lunala-minecraft-bedrock-model-fc3145999e7f4117937fff91eafbb2f4
+Converted from glTF to Lua data by tools/ultra_pack.py; the meshes, texture and animations are
+otherwise unchanged.
