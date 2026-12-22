@@ -20,6 +20,7 @@ K.SRC_DIR = "src"
 K.DATA = {
   { file = "data/raid_gmax.lua", path = { "WORDS" } },
   { file = "data/raid_team_moves.lua", path = { "WORDS" } },
+  { file = "data/ultra_ride.lua", path = { "WORLD_NAMES" } },
   -- (the achievements framework's pop-up and list: its font may be the game's, so kana there)
   { file = "data/raid_achievements.lua", path = { "list", "*" }, fields = { "title", "description", "unit", "category" },
     game = true },

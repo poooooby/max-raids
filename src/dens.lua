@@ -21,7 +21,8 @@ return function(mod, deps)
   local T = (deps and deps.T) or setmetatable({ mark = function(s) return s end, c = function(_, s, ...) return plainWords(s, ...) end,
     game = plainWords, t = plainWords }, { __call = function(_, s, ...) return plainWords(s, ...) end })
   -- the den's sprites: active / spent (assets/den/), drawn over grass (no grass in front of it yet)
-  -- (ultra: an Ultra Wormhole's cell, its scorched ground; the portal itself is a field actor)
+  -- (ultra: an open Ultra Wormhole's cell, nothing drawn - the portal is a field actor; one gone
+  -- for the day leaves the spent den's ash)
   Dn.SPRITE = { active = "MAX_RAIDS_DEN", spent = "MAX_RAIDS_DEN_SPENT", ultra = "MAX_RAIDS_DEN_ULTRA" }
   -- the sprites are 16 x 16, one tile. Gen 3 draws the anchor's row 12 px down the tile, so row 12
   -- puts the den on its own tile exactly
@@ -407,7 +408,7 @@ return function(mod, deps)
 
   -- (another mod's den may name its own sprites: { active, spent })
   local function spriteFor(den)
-    if den.ultra then return Dn.SPRITE.ultra end
+    if den.ultra and Dn.isLive(den) then return Dn.SPRITE.ultra end
     local own = den.sprite
     if type(own) == "table" then
       if Dn.isLive(den) then return own.active or Dn.SPRITE.active end
@@ -896,14 +897,16 @@ return function(mod, deps)
     return a
   end
 
-  -- ------- an Ultra Wormhole: a sphere of light standing on the den's cell, a white-hot core, a
-  -- cracked-glass sheen and a dark smoky rim turning round it (the white one throws lightning),
-  -- one shader on a quad; plain circles without shaders. SIZE px across, R / RIM the sphere's and
-  -- the smoke's radius in halves of it, LIFT px from the cell's foot to its middle
-  Dn.PORTAL = { SIZE = 88, R = 0.46, RIM = 0.66, LIFT = 26,
+  -- ------- an Ultra Wormhole: a vortex of light standing on the den's cell, in its colour - spiral
+  -- arms winding into a white-hot heart and turning, a bright limb, a dark smoky rim swirling round
+  -- it the same way (the white one throws lightning), one shader on a quad; plain circles without
+  -- shaders. SIZE px across, R / RIM the vortex's and the smoke's radius in halves of it, LIFT px
+  -- from the cell's foot to its middle; ARMS the spiral's arms, WIND how tightly they wind, SPIN
+  -- radians a second
+  Dn.PORTAL = { SIZE = 88, R = 0.46, RIM = 0.66, LIFT = 26, ARMS = 3, WIND = 2.4, SPIN = 2.2,
     COLORS = {
-      red = { 1, 0.32, 0.22 }, blue = { 0.25, 0.55, 1 }, green = { 0.3, 1, 0.55 },
-      yellow = { 1, 0.85, 0.2 }, white = { 0.75, 0.85, 1 },
+      red = { 1, 0.18, 0.16 }, blue = { 0.2, 0.48, 1 }, green = { 0.25, 1, 0.45 },
+      yellow = { 1, 0.82, 0.12 }, white = { 0.78, 0.86, 1 },
     } }
   local PORTAL_GLSL = [[
     uniform float time;
@@ -911,6 +914,9 @@ return function(mod, deps)
     uniform float bolts;
     uniform float R;
     uniform float RIM;
+    uniform float ARMS;
+    uniform float WIND;
+    uniform float SPIN;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p) {
       vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -918,18 +924,6 @@ return function(mod, deps)
                  mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
     }
     float fbm(vec2 p) { return 0.55 * noise(p) + 0.3 * noise(p * 2.1) + 0.15 * noise(p * 4.3); }
-    // distance to the nearest cell edge of a jittered grid (cracked glass)
-    float cracks(vec2 p) {
-      vec2 i = floor(p); vec2 f = fract(p);
-      float d1 = 8.0; float d2 = 8.0;
-      for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-        vec2 g = vec2(float(x), float(y));
-        vec2 o = vec2(hash(i + g), hash(i + g + 17.0));
-        float d = length(g + o - f);
-        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
-      }
-      return d2 - d1;
-    }
     uniform float px;
     vec4 effect(vec4 color, Image tex, vec2 uv, vec2 sc) {
       // (on the game's own pixel grid, as the field's art is)
@@ -937,13 +931,13 @@ return function(mod, deps)
       vec2 p = uv * 2.0 - 1.0;
       float r = length(p);
       float ang = atan(p.y, p.x);
-      vec4 o = vec4(0.0);
-      // the smoke: a dark ring turning round the sphere, ragged at its edge
-      float sw = fbm(vec2(ang * 2.0 + time * 0.7 + r * 5.0, r * 5.0 - time * 0.9));
-      float edge = RIM * (0.86 + 0.22 * sw);
-      float smoke = (1.0 - smoothstep(edge - 0.08, edge, r)) * (0.55 + 0.45 * sw);
-      o = vec4(vec3(0.02, 0.02, 0.07) + col * 0.05, smoke * 0.92);
-      // lightning (white): arcs out from the sphere, jumping a few times a second
+      // the smoke: a dark ring swirling round the vortex the way it turns, ragged at its edge
+      float sa = ang + 1.4 * log(max(r, 0.02)) + time * SPIN * 0.4;
+      float sw = fbm(vec2(sa * 1.9, r * 4.0 - time * 0.5));
+      float edge = RIM * (0.84 + 0.24 * sw);
+      float smoke = (1.0 - smoothstep(edge - 0.1, edge, r)) * (0.5 + 0.5 * sw);
+      vec4 o = vec4(vec3(0.02, 0.02, 0.07) + col * 0.1, smoke * 0.92);
+      // lightning (white): arcs out from the vortex, jumping a few times a second
       if (bolts > 0.5) {
         float jump = floor(time * 7.0);
         for (int k = 0; k < 8; k++) {
@@ -956,21 +950,22 @@ return function(mod, deps)
           o.a = max(o.a, on);
         }
       }
-      // the sphere: lit from its heart, the cracked sheen over it, its limb in its colour
+      // the vortex: its arms wind in to the heart and turn, ragged with noise; deep colour between
       if (r < R) {
         float q = r / R;
-        float z = sqrt(max(0.0, 1.0 - q * q));
-        vec2 s = p / R / (0.35 + z) * 2.6 + vec2(time * 0.04, -time * 0.03);
-        float crack = 1.0 - smoothstep(0.0, 0.07, cracks(s));
-        float heart = pow(1.0 - q, 1.4);
-        vec3 c = mix(col * 0.8, vec3(1.0), smoothstep(0.2, 0.85, heart * 1.3));
-        c = mix(c, min(col * 1.4 + 0.25, vec3(1.0)), crack * 0.55 * (1.0 - heart));
-        c += col * 0.3 * smoothstep(0.65, 1.0, q);
+        float s = ang - WIND * log(max(q, 0.03)) - time * SPIN;
+        float warp = fbm(vec2(s * 0.8, q * 3.0 - time * 0.6)) * 1.6;
+        float arm = smoothstep(0.3, 0.95, 0.5 + 0.5 * cos(ARMS * s + warp));
+        // (the white one is white light: pale between its arms, not grey)
+        vec3 c = mix(col * (0.32 + 0.45 * bolts), col, arm);
+        c = mix(c, min(col * 1.25 + 0.4, vec3(1.0)), arm * (1.0 - q) * 0.7);
+        c = mix(c, vec3(1.0), smoothstep(0.42, 0.0, q));
+        c += col * 0.45 * smoothstep(0.78, 1.0, q);
         c *= 0.94 + 0.06 * sin(time * 8.0);
         float a = 1.0 - smoothstep(R - 0.025, R, r);
-        o = vec4(mix(o.rgb, c, a), max(o.a, a));
+        o = vec4(mix(o.rgb, min(c, vec3(1.0)), a), max(o.a, a));
       }
-      return vec4(o.rgb, o.a) * color;
+      return o * color;
     }
   ]]
   local portalShader, portalMesh, portalSent
@@ -986,10 +981,44 @@ return function(mod, deps)
       if portalShader then
         portalShader:send("R", Dn.PORTAL.R)
         portalShader:send("RIM", Dn.PORTAL.RIM)
-        portalShader:send("px", Dn.PORTAL.SIZE)
+        portalShader:send("ARMS", Dn.PORTAL.ARMS)
+        portalShader:send("WIND", Dn.PORTAL.WIND)
+        portalShader:send("SPIN", Dn.PORTAL.SPIN)
       end
     end
     return portalShader, portalMesh
+  end
+  -- a wormhole of `color` drawn `size` px across round (cx, cy) at t seconds, on a grid of `px`
+  -- pixels across it (the field's: its own size; nil the same)
+  local portalPx
+  function Dn.drawPortal(G, cx, cy, size, color, t, px)
+    local P = Dn.PORTAL
+    local c = P.COLORS[color] or P.COLORS.white
+    local sh, mesh = portalArt(G)
+    if sh and mesh then
+      sh:send("time", (t or 0) % 1000)
+      -- (the colour a table: sent only when another wormhole's differs)
+      if portalSent ~= color then
+        portalSent = color
+        sh:send("col", c)
+        sh:send("bolts", color == "white" and 1 or 0)
+      end
+      px = px or P.SIZE
+      if portalPx ~= px then portalPx = px; sh:send("px", px) end
+      local prev = G.getShader()
+      G.setShader(sh)
+      G.setColor(1, 1, 1, 1)
+      G.draw(mesh, cx - size / 2, cy - size / 2, 0, size, size)
+      G.setShader(prev)
+    else
+      local half = size / 2
+      G.setColor(0.03, 0.03, 0.08, 0.85)
+      G.circle("fill", cx, cy, half * P.RIM)
+      G.setColor(c[1], c[2], c[3], 1)
+      G.circle("fill", cx, cy, half * P.R)
+      G.setColor(1, 1, 1, 1)
+      G.circle("fill", cx, cy, half * P.R * 0.5)
+    end
   end
   local portals = {}
   local function portalActor(key, den, i)
@@ -1010,30 +1039,7 @@ return function(mod, deps)
         -- its light on the ground under it
         G.setColor(c[1], c[2], c[3], 0.22 + 0.05 * math.sin(t * 3))
         G.ellipse("fill", cx, foot - 2, 18, 5)
-        local sh, mesh = portalArt(G)
-        local size = P.SIZE
-        if sh and mesh then
-          sh:send("time", t % 1000)
-          -- (the colour a table: sent only when another wormhole's differs)
-          if portalSent ~= self.color then
-            portalSent = self.color
-            sh:send("col", c)
-            sh:send("bolts", self.color == "white" and 1 or 0)
-          end
-          local prev = G.getShader()
-          G.setShader(sh)
-          G.setColor(1, 1, 1, 1)
-          G.draw(mesh, cx - size / 2, cy - size / 2, 0, size, size)
-          G.setShader(prev)
-        else
-          local half = size / 2
-          G.setColor(0.03, 0.03, 0.08, 0.85)
-          G.circle("fill", cx, cy, half * P.RIM)
-          G.setColor(c[1], c[2], c[3], 1)
-          G.circle("fill", cx, cy, half * P.R)
-          G.setColor(1, 1, 1, 1)
-          G.circle("fill", cx, cy, half * P.R * 0.5)
-        end
+        Dn.drawPortal(G, cx, cy, P.SIZE, self.color, t)
         G.setColor(pr, pg, pb, pa)
       end
       portals[key] = a

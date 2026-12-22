@@ -133,6 +133,10 @@ return function(mod)
   local makeDen = loadSibling(mod, "src/den_screen.lua")
   local makePick = loadSibling(mod, "src/pc_pick.lua")
   local makeDyna = loadSibling(mod, "src/dyna.lua")
+  local UltraData = loadSibling(mod, "data/ultra_ride.lua")
+  local makeUltraRide = loadSibling(mod, "src/ultra_ride.lua")
+  local makeUltraSim = loadSibling(mod, "src/ultra_ride_sim.lua")
+  local makeUltraModel = loadSibling(mod, "src/ultra_model.lua")
   local makeApi = loadSibling(mod, "src/raid_api.lua")
   local makeAchievements = loadSibling(mod, "src/achievements.lua")
   local AchievementData = loadSibling(mod, "data/raid_achievements.lua")
@@ -325,7 +329,27 @@ return function(mod)
     end
   end
 
-  Raid = makeRaid(mod, { T = T, cjk = cjk, N = N, Bosses = Bosses, Sprites = Sprites, Scene = Scene, Pad = Pad, HD = HD, Phases = Phases,
+  -- Ultra Space's warp ride (src/ultra_ride.lua): made at an Ultra Wormhole's ENTER, its riders'
+  -- models read then (data/ultra_models.lua)
+  local UltraRide = nil
+  if makeUltraRide and makeUltraSim and makeUltraModel and UltraData then
+    local ok, ride = pcall(makeUltraRide, mod, { Render3d = makeRender3d, makeSim = makeUltraSim, makeUM = makeUltraModel,
+      U = UltraData, T = T,
+      loadData = function(path) return loadSibling(mod, path) end,
+      image = function(path)
+        local bytes = mod:read(path)
+        if not bytes then return nil end
+        local okI, img = pcall(function()
+          return love.graphics.newImage(love.image.newImageData(love.filesystem.newFileData(bytes, path:match("[^/]+$"))))
+        end)
+        return okI and img or nil
+      end,
+      font = function(px) return Raid and Raid.font and Raid.font(px) end,
+      se = function(name) if Raid then Raid.se(name) end end })
+    if ok and type(ride) == "table" then UltraRide = ride else mod.log:warn("the warp ride failed to build: %s", tostring(ride)) end
+  end
+
+  Raid = makeRaid(mod, { T = T, cjk = cjk, Ride = UltraRide, Ultra = UltraData, N = N, Bosses = Bosses, Sprites = Sprites, Scene = Scene, Pad = Pad, HD = HD, Phases = Phases,
     BattlerHud = BattlerHud, Battle = Battle, Sim = type(Sim) == "table" and Sim or nil, Gmax = Gmax, TeamMoves = TeamMoves,
     Rewards = Rewards, Fx = makeFx and makeFx({ Scene = Scene, Sheets = PixelFx,
       read = function(path) return mod:read(path) end }) or nil, MoveFx = MoveFx, Sounds = Sounds,
@@ -383,10 +407,13 @@ return function(mod)
       return modOption("national_dex_gen3", "clock_source")
     end
     local ok, dn = pcall(makeDens, mod, { N = N, Bosses = Bosses, Dyna = Dyna, open = function(den) return Raid.openDen(den) end, T = T,
+      openUltra = UltraRide and function(den) return Raid.openUltra(den) end or nil,
       clockSource = clockSource, gift = function() return giftRows and giftRows() or nil end })
     if ok and type(dn) == "table" then
       Dens = dn
       Dens.registerSprites()
+      -- (an Ultra Wormhole's screen draws the wormhole as the field does)
+      Raid.drawPortal = Dens.drawPortal
       local okI, err = pcall(Dens.install)
       if not okI then mod.log:warn("dens not installed: %s", tostring(err)) end
     else

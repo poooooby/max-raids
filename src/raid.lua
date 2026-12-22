@@ -604,6 +604,8 @@ return function(mod, deps)
     if Rd.FORCE_SHINY ~= nil then r.shiny = Rd.FORCE_SHINY
     elseif type(rec.shiny) == "boolean" then r.shiny = rec.shiny
     else r.shiny = rng(1, odds) == 1 end
+    -- (a warp ride's hole: its own shiny chance, in percent, on top)
+    if Rd.FORCE_SHINY == nil and not r.shiny and (r.ultraShiny or 0) > 0 then r.shiny = rng(1, 10000) <= r.ultraShiny * 100 end
     Rd.shinyKey = r.shiny and r.key or nil
     if r.boss then r.boss.shiny = r.shiny end
     local list = {}
@@ -757,9 +759,16 @@ return function(mod, deps)
   end
 
   function Rd.denStart()
-    if not (r and r.phase == "den" and r.key and Den) or r.starting then return false end
+    if not (r and r.phase == "den" and (r.key or r.ultra) and Den) or r.starting then return false end
     local members = Den.members(r)
     if #members == 0 then return false end
+    -- (an Ultra Wormhole: into the warp ride, its boss found at its end)
+    if r.ultra then
+      if not Rd.Ride then return false end
+      r.starting = { t0 = r.t, members = members, ride = true }
+      r.denMenu, r.denParty = nil, nil
+      return true
+    end
     -- (a legendary Pokemon's raid spends its Dynamax Crystal)
     if r.legend then
       local id, s = crystalId(), Runtime and Runtime.getSession and Runtime.getSession()
@@ -776,6 +785,7 @@ return function(mod, deps)
   local function stepStarting()
     local st = r.starting
     if not st then return end
+    if st.ride then return Rd.stepRideStart(st) end
     if not st.made and r.t - st.t0 >= Rd.DEN_FADE.OUT then
       local t0 = love.timer.getTime()
       repeat
@@ -792,6 +802,185 @@ return function(mod, deps)
     r.starting = nil
     begin(st.members)
     r.fadeIn = Rd.DEN_FADE.IN
+  end
+
+  -- ------- Ultra Space (src/ultra_ride.lua, data/ultra_ride.lua): an Ultra Wormhole's den screen
+  -- (the four, the rider), the warp ride in its own phase, and at the hole's end a raid on the
+  -- Pokemon of the world behind it
+
+  Rd.Ride, Rd.Ultra = deps.Ride, deps.Ultra
+  -- the ride's start: its black held until it is made; its end: white while the raid is made, the
+  -- world's name shown (WORLD_S at least), then the raid fading in from white (IN)
+  Rd.RIDE = { WORLD_S = 1.6, IN = 0.9 }
+  -- the rider a wormhole first offers: by the game's version, Emerald by the trainer id
+  function Rd.defaultRider()
+    local U = Rd.Ultra
+    if not U then return "solgaleo" end
+    local s = Runtime and Runtime.getSession and Runtime.getSession()
+    local v = s and (s.version or (s.profile and s.profile.id)) or nil
+    local game = engine("src.core.game3.profile")
+    if not v and game and game.forSession then
+      local ok, prof = pcall(game.forSession, nil)
+      v = ok and prof and prof.id or nil
+    end
+    v = type(v) == "string" and v:lower() or ""
+    for name, key in pairs(U.RIDER_BY_VERSION) do
+      if v:find(name, 1, true) then return key end
+    end
+    local id = s and tonumber(s.trainerId or (s.player and s.player.trainerId)) or 0
+    return U.RIDERS[(id % 2) + 1]
+  end
+  function Rd.switchRider()
+    if not (r and r.ultra and Rd.Ultra) or r.starting then return false end
+    local list = Rd.Ultra.RIDERS
+    for i, key in ipairs(list) do
+      if key == r.rider then r.rider = list[i % #list + 1]; break end
+    end
+    return true
+  end
+  function Rd.openUltra(den)
+    if r then return false, "busy" end
+    if type(den) ~= "table" or not den.ultra then return false, "no wormhole" end
+    if not (Den and Rd.Ride) then return false, "no warp ride" end
+    r = { den = den, ultra = den.ultra, t = 0, cues = {}, hud = 0 }
+    r.rider = Rd.defaultRider()
+    Rd.go("den")
+    Den.open(r)
+    if deps.onOpen then deps.onOpen(r) end
+    Rd.music("den")
+    note("den")
+    return true
+  end
+
+  -- a legendary Pokemon left to catch (the flower's holes hold one only then)
+  local function legendLeft()
+    local Dy = deps.Dyna
+    local s = Runtime and Runtime.getSession and Runtime.getSession()
+    local Dex = engine("src.core.game3.dex")
+    if not (Dy and Dy.legends) then return false end
+    local ok, list = pcall(Dy.legends)
+    if not (ok and type(list) == "table") then return false end
+    for _, slot in ipairs(list) do
+      if not (s and s.dex and Dex and Dex.isCaught and select(2, pcall(Dex.isCaught, s.dex, slot))) then return true end
+    end
+    return false
+  end
+  Rd.legendLeft = legendLeft
+
+  -- the raid at the end of a hole: one of its world's Pokemon (data/ultra_ride.lua BOSSES, the first
+  -- of them in a random order the game knows), a legendary one left uncaught in a flower's; nil when
+  -- none resolves
+  function Rd.ultraBoss(done, rnd)
+    local U, Dy = Rd.Ultra, deps.Dyna
+    if not (U and Dy and done) then return nil end
+    rnd = rnd or function(lo, hi) return love.math.random(lo, hi) end
+    local stars = done.stars or 3
+    if done.color == "white" then stars = max(stars, 4) end
+    if done.legend then
+      local s = Runtime and Runtime.getSession and Runtime.getSession()
+      local Dex = engine("src.core.game3.dex")
+      local ok, list = pcall(Dy.legends)
+      local left = {}
+      for _, slot in ipairs(ok and list or {}) do
+        if not (s and s.dex and Dex and select(2, pcall(Dex.isCaught, s.dex, slot))) then left[#left + 1] = slot end
+      end
+      while #left > 0 do
+        local i = rnd(1, #left)
+        local id = Dy.idOf(left[i])
+        local key = id and Dy.key(id, 5, true)
+        if key and Rd.boss(key) then return key end
+        table.remove(left, i)
+      end
+    end
+    local pool = {}
+    for _, id in ipairs(U.BOSSES[done.world] or {}) do pool[#pool + 1] = id end
+    while #pool > 0 do
+      local i = rnd(1, #pool)
+      local key = Dy.key(pool[i], stars)
+      if Rd.boss(key) then return key end
+      table.remove(pool, i)
+    end
+    return nil
+  end
+
+  -- (each frame of the black after ENTER: the ride made a step at a time, then off it goes)
+  function Rd.stepRideStart(st)
+    local Ride = Rd.Ride
+    if not st.made and r.t - st.t0 >= Rd.DEN_FADE.OUT then
+      local t0 = love.timer.getTime()
+      repeat
+        local ok, done = pcall(Ride.warm)
+        if not ok or done then st.made = true end
+      until st.made or love.timer.getTime() - t0 >= Rd.DEN_FADE.WARM_S
+    end
+    if not st.made or r.t - st.t0 < Rd.DEN_FADE.OUT + Rd.DEN_FADE.BLACK then return end
+    r.starting = nil
+    r.rideMembers = st.members
+    local gen = love.math.newRandomGenerator(os.time())
+    Ride.start{ rider = r.rider, den = r.ultra, legendLeft = legendLeft, rng = function() return gen:random() end }
+    r.steerX, r.steerY = 0, 0
+    Rd.go("ride")
+    r.fadeIn = Rd.DEN_FADE.IN
+  end
+
+  -- the ride's frames: stepped once the black has lifted; its end made into the raid under white
+  local function stepRide(dt)
+    local Ride = Rd.Ride
+    if (r.fadeIn or 0) > 0 then
+      r.fadeIn = max(0, r.fadeIn - dt)
+      if r.fadeIn > 0 then dt = 0 end
+    end
+    local sx, sy = r.steerX or 0, r.steerY or 0
+    if r.touchSteer then sx, sy = r.touchSteer.x, r.touchSteer.y end
+    Ride.update(dt, sx, sy)
+    local done = Ride.finished()
+    if not done then return end
+    local e = r.rideEnd
+    if not e then
+      local key = Rd.ultraBoss(done)
+      if not (key and Rd.load(key)) then
+        mod.log:warn("Ultra Space: no Pokemon for %s (%s); the wormhole closes", tostring(done.world), tostring(key))
+        Rd.close()
+        return
+      end
+      r.key, r.legend = key, done.legend or nil
+      r.ultraShiny, r.ultraWorld, r.ultraTier = done.shiny, done.world, done.tier
+      e = { t0 = r.t }
+      r.rideEnd = e
+    end
+    -- (the raid's battlefield made a step a frame while the screen is white)
+    if not e.made then
+      local t0 = love.timer.getTime()
+      repeat
+        local ok, fin = true, true
+        if Scene and Scene.warm then ok, fin = pcall(Scene.warm) end
+        if not ok or fin then
+          if Fx and Fx.warm then pcall(Fx.warm) end
+          if Rd.prepIcons then pcall(Rd.prepIcons) end
+          e.made = true
+        end
+      until e.made or love.timer.getTime() - t0 >= Rd.DEN_FADE.WARM_S
+    end
+    if not e.made or r.t - e.t0 < Rd.RIDE.WORLD_S then return end
+    local members = r.rideMembers
+    r.rideEnd, r.rideMembers = nil, nil
+    Ride.stop()
+    begin(members)
+    r.fadeIn, r.fadeWhite = Rd.RIDE.IN, true
+  end
+  Rd.stepRide = stepRide
+  -- the ride's last white: the world's name over it
+  local function drawRideEnd(G, w, h)
+    G.setColor(1, 1, 1, 1)
+    G.rectangle("fill", 0, 0, w, h)
+    local U = Rd.Ultra
+    local name = U and r.ultraWorld and U.WORLD_NAMES[r.ultraWorld]
+    if not name then return end
+    local u = h / 360
+    local a = min(1, (r.t - r.rideEnd.t0) / 0.4)
+    G.setFont(Rd.font(30 * u))
+    G.setColor(0.12, 0.1, 0.25, a)
+    G.printf(T(name), 0, h * 0.44, w, "center")
   end
 
   -- what a raid came to, for another mod (src/raid_api.lua's onEnd, the raid_start / raid_end
@@ -823,6 +1012,7 @@ return function(mod, deps)
     end
     r = nil
     Rd.shinyKey = nil
+    if Rd.Ride and Rd.Ride.stop then Rd.Ride.stop() end
     if Fx then Fx.clear() end
     Rd.release()
     if Music then pcall(Music.stop) end
@@ -931,7 +1121,12 @@ return function(mod, deps)
     -- the den screen: no den in 3D yet
     if r.phase == "den" then
       stepStarting()
-      if r.phase == "den" then return end
+      if r.phase == "den" or r.phase == "ride" then return end
+    end
+    -- the warp ride: its own world until the raid begins at its end
+    if r.phase == "ride" then
+      stepRide(dt)
+      if not r or r.phase == "ride" then return end
     end
     if Scene then
       Scene.setTime(r.t)
@@ -3346,6 +3541,12 @@ return function(mod, deps)
     end
   end
   INPUT.leaveq, INPUT.after = INPUT.ask, INPUT.ask
+  -- the warp ride: the D-pad (or the stick) steers while held
+  function INPUT.ride(input)
+    local function down(k) return input.isDown and input:isDown(k) or false end
+    r.steerX = (down("right") and 1 or 0) - (down("left") and 1 or 0)
+    r.steerY = (down("up") and 1 or 0) - (down("down") and 1 or 0)
+  end
   function INPUT.battle(input)
     -- A hurries the words: once typed, on to the next
     if input:wasPressed("a") and sayTyped() then Rd.playEvents(true) end
@@ -3389,6 +3590,20 @@ return function(mod, deps)
         if inRect(ev.x, ev.y, row) and r.rw then r.rw.cursor = row.i end
       end
     end
+    return true
+  end
+  -- the warp ride: a finger held steers toward it from the rider (RIDE_TOUCH of the screen's
+  -- height away is a full turn)
+  Rd.RIDE_TOUCH = 0.22
+  function POINTER.ride(ev)
+    if ev.phase == "released" or ev.phase == "cancelled" then r.touchSteer = nil; return true end
+    local rx, ry = 0, 0
+    if Rd.Ride and Rd.Ride.riderAt then rx, ry = Rd.Ride.riderAt() end
+    local h = love.graphics.getHeight() * Rd.RIDE_TOUCH
+    local ts = r.touchSteer or {}
+    ts.x = max(-1, min(1, (ev.x - rx) / h))
+    ts.y = max(-1, min(1, (ry - ev.y) / h))
+    r.touchSteer = ts
     return true
   end
   -- (taken and let be: nothing to press while the raid ends)
@@ -3785,10 +4000,19 @@ return function(mod, deps)
       end
       return
     end
+    if r.phase == "ride" then
+      if r.rideEnd then drawRideEnd(G, w, h) elseif Rd.Ride then Rd.Ride.draw(G, w, h) end
+      if (r.fadeIn or 0) > 0 then
+        G.setColor(0, 0, 0, min(1, r.fadeIn / Rd.DEN_FADE.IN))
+        G.rectangle("fill", 0, 0, w, h)
+      end
+      return
+    end
     Rd.drawMain(G, w, h)
-    -- the raid fading in from the black (its intro held until it has)
+    -- the raid fading in from the black (its intro held until it has); white after a warp ride
     if (r.fadeIn or 0) > 0 then
-      G.setColor(0, 0, 0, min(1, r.fadeIn / Rd.DEN_FADE.IN))
+      local c = r.fadeWhite and 1 or 0
+      G.setColor(c, c, c, min(1, r.fadeIn / (r.fadeWhite and Rd.RIDE.IN or Rd.DEN_FADE.IN)))
       G.rectangle("fill", 0, 0, w, h)
     end
   end

@@ -1,6 +1,6 @@
 -- Driver: an Ultra Wormhole in the overworld (src/dens.lua's portal). Boots Emerald, makes a Route 101
 -- den an Ultra Wormhole of each colour in turn and stands the player beside it (shots u_<colour>, two
--- frames apart so the smoke and the lightning move); A on it shows its words; a quiet day draws none.
+-- frames apart so the smoke and the lightning move); A on it opens its screen; a quiet day draws none.
 --   SHOT_DIR=<dir> SHOT_W=1280 SHOT_H=720 POKEPORT_GAME=emerald POKEPORT_VERSION=emerald
 --   POKEPORT_DRIVER=mods/max_raids/tests/drivers/ultra_portal_probe.lua love .
 
@@ -115,13 +115,17 @@ local function body(game, log)
     U.wait(9)
     shot("u_" .. color .. "_b")
   end
-  -- A on it: its words (no ride yet without main's openUltra)
+  -- A on it: the Ultra Wormhole's screen (the warp ride's own: ultra_ride_probe)
   goTo(mapId, den.x, den.y + 1, "up")
   U.wait(20)
   U.tap(game, "a")
   U.wait(40)
+  local R = X.raid
+  local r = R and R.current and R.current()
+  check(r ~= nil and r.phase == "den" and r.ultra == "red", "A opens the wormhole's screen")
   shot("u_talk")
-  for _ = 1, 6 do U.tap(game, "a"); U.wait(20) end
+  if R and R.active() then R.close() end
+  U.wait(20)
   -- a quiet day: no wormhole drawn
   den.active, den.ultra = false, nil
   Dn.ensure()
