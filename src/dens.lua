@@ -902,8 +902,9 @@ return function(mod, deps)
   -- it the same way (the white one throws lightning), one shader on a quad; plain circles without
   -- shaders. SIZE px across, R / RIM the vortex's and the smoke's radius in halves of it, LIFT px
   -- from the cell's foot to its middle; ARMS the spiral's arms, WIND how tightly they wind, SPIN
-  -- radians a second
-  Dn.PORTAL = { SIZE = 88, R = 0.46, RIM = 0.66, LIFT = 26, ARMS = 3, WIND = 2.4, SPIN = 2.2,
+  -- radians a second; FEATHER the share of the vortex's radius over which it fades into the smoke
+  -- (the smoke's ring 2 tiles across on the field: SIZE x RIM)
+  Dn.PORTAL = { SIZE = 48, R = 0.46, RIM = 0.66, LIFT = 15, ARMS = 3, WIND = 2.4, SPIN = 2.2, FEATHER = 0.45,
     COLORS = {
       red = { 1, 0.18, 0.16 }, blue = { 0.2, 0.48, 1 }, green = { 0.25, 1, 0.45 },
       yellow = { 1, 0.82, 0.12 }, white = { 0.78, 0.86, 1 },
@@ -917,6 +918,7 @@ return function(mod, deps)
     uniform float ARMS;
     uniform float WIND;
     uniform float SPIN;
+    uniform float FEATHER;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p) {
       vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -933,7 +935,8 @@ return function(mod, deps)
       float ang = atan(p.y, p.x);
       // the smoke: a dark ring swirling round the vortex the way it turns, ragged at its edge
       float sa = ang + 1.4 * log(max(r, 0.02)) + time * SPIN * 0.4;
-      float sw = fbm(vec2(sa * 1.9, r * 4.0 - time * 0.5));
+      // (the noise read round a circle, so the angle's wrap leaves no seam)
+      float sw = fbm(vec2(cos(sa), sin(sa)) * 3.0 + vec2(r * 4.0 - time * 0.5, 0.0));
       float edge = RIM * (0.84 + 0.24 * sw);
       float smoke = (1.0 - smoothstep(edge - 0.1, edge, r)) * (0.5 + 0.5 * sw);
       vec4 o = vec4(vec3(0.02, 0.02, 0.07) + col * 0.1, smoke * 0.92);
@@ -950,19 +953,22 @@ return function(mod, deps)
           o.a = max(o.a, on);
         }
       }
-      // the vortex: its arms wind in to the heart and turn, ragged with noise; deep colour between
-      if (r < R) {
+      // the vortex: its arms wind in to the heart and turn, ragged with noise; deep colour between;
+      // its outer part darkening and thinning into the smoke (no edge between them)
+      if (r < R * 1.1) {
         float q = r / R;
         float s = ang - WIND * log(max(q, 0.03)) - time * SPIN;
-        float warp = fbm(vec2(s * 0.8, q * 3.0 - time * 0.6)) * 1.6;
+        float warp = fbm(vec2(cos(s), sin(s)) * 1.3 + vec2(q * 3.0 - time * 0.6, 0.0)) * 1.6;
         float arm = smoothstep(0.3, 0.95, 0.5 + 0.5 * cos(ARMS * s + warp));
         // (the white one is white light: pale between its arms, not grey)
         vec3 c = mix(col * (0.32 + 0.45 * bolts), col, arm);
         c = mix(c, min(col * 1.25 + 0.4, vec3(1.0)), arm * (1.0 - q) * 0.7);
         c = mix(c, vec3(1.0), smoothstep(0.42, 0.0, q));
-        c += col * 0.45 * smoothstep(0.78, 1.0, q);
         c *= 0.94 + 0.06 * sin(time * 8.0);
-        float a = 1.0 - smoothstep(R - 0.025, R, r);
+        float f0 = 1.0 - FEATHER;
+        float fade = smoothstep(f0, 1.08, q + (warp - 0.8) * 0.08);
+        c = mix(c, o.rgb + col * 0.18, fade * 0.7);
+        float a = 1.0 - fade;
         o = vec4(mix(o.rgb, min(c, vec3(1.0)), a), max(o.a, a));
       }
       return o * color;
@@ -984,6 +990,7 @@ return function(mod, deps)
         portalShader:send("ARMS", Dn.PORTAL.ARMS)
         portalShader:send("WIND", Dn.PORTAL.WIND)
         portalShader:send("SPIN", Dn.PORTAL.SPIN)
+        portalShader:send("FEATHER", Dn.PORTAL.FEATHER)
       end
     end
     return portalShader, portalMesh
@@ -1038,7 +1045,7 @@ return function(mod, deps)
         local pr, pg, pb, pa = G.getColor()
         -- its light on the ground under it
         G.setColor(c[1], c[2], c[3], 0.22 + 0.05 * math.sin(t * 3))
-        G.ellipse("fill", cx, foot - 2, 18, 5)
+        G.ellipse("fill", cx, foot - 2, 11, 3)
         Dn.drawPortal(G, cx, cy, P.SIZE, self.color, t)
         G.setColor(pr, pg, pb, pa)
       end

@@ -2,7 +2,7 @@
 -- energy rings, the electrified orbs and the warp holes coming at it, and the hole it ends in. The
 -- numbers are data/ultra_ride.lua's; src/ultra_ride.lua draws it; tests/ultra_ride_test.lua runs it.
 --   S = makeSim(U)
---   run = S.new{ rng = fn() -> [0, 1), den = colour | nil, legendLeft = fn() -> bool | nil }
+--   run = S.new{ rng = fn() -> [0, 1), den = colour | nil, legendLeft = fn(colour) -> bool | nil }
 --   S.step(run, dt, sx, sy)   sx / sy the steering, -1..1 (right / up); nothing made but the things
 --                             ahead as they appear (one table each, reused once passed)
 --   run.m, run.ly             metres and light-years travelled; run.speed m/s; run.x, run.y the place
@@ -17,7 +17,6 @@ local sqrt, min, max, floor = math.sqrt, math.min, math.max, math.floor
 return function(U)
   local S = {}
 
-  local function pick(rng, list) return list[min(#list, floor(rng() * #list) + 1)] end
   local function weighted(rng, ws, n)
     local total = 0
     for i = 1, n do total = total + ws[i] end
@@ -30,13 +29,18 @@ return function(U)
     return n
   end
 
-  -- a hole's tier at d light-years (the flower only while a legendary is left)
-  function S.tierAt(rng, d, legendLeft)
+  -- a hole's type at d light-years
+  function S.tierAt(rng, d)
     local row = U.TIERS.WEIGHTS[1]
     for _, w in ipairs(U.TIERS.WEIGHTS) do if d >= w.from then row = w end end
-    local tier = weighted(rng, row.w, 4)
-    if tier == 4 and not (legendLeft and legendLeft()) then tier = 3 end
-    return tier
+    return weighted(rng, row.w, 4)
+  end
+  -- the world behind a hole of `color` (WORLD_W's weights)
+  local ww = {}
+  function S.worldOf(rng, color)
+    local list = U.WORLDS[color] or U.WORLDS.white
+    for i, w in ipairs(list) do ww[i] = (U.WORLD_W and U.WORLD_W[w]) or 1 end
+    return list[weighted(rng, ww, #list)]
   end
   -- a hole's colour at d light-years (white likelier the farther, the den's own likelier)
   local cw = {}
@@ -49,9 +53,18 @@ return function(U)
     end
     return U.COLORS[weighted(rng, cw, #U.COLORS)]
   end
-  -- the shiny chance (percent) of a hole of this tier at d light-years
+  -- the shiny chance (percent) of a hole of this type at d light-years
   function S.shinyAt(tier, d)
-    return (U.TIERS.SHINY[tier] or 0) * min(1, max(0, d / U.TIERS.FULL))
+    local SH = U.TIERS.SHINY
+    local k = max(0, min(SH.CAP, floor((d or 0) / SH.STEP) - 1))
+    return (SH.BASE[tier] or 0) + (SH.PER[tier] or 0) * k
+  end
+  -- whether a hole of this type and colour holds a legendary (its chance, and one left uncaught)
+  function S.legendOf(rng, tier, color, legendLeft)
+    local pc = U.TIERS.LEGEND[tier] or 0
+    if pc <= 0 or rng() * 100 >= pc then return false end
+    local ok, left = pcall(legendLeft or function() return false end, color)
+    return ok and left == true
   end
   -- the share of ring gaps holding a ring at d light-years
   function S.energyAt(d)
@@ -139,10 +152,10 @@ return function(U)
   function S.makeHole(run, x, y, z, d)
     local H = U.HOLE
     local th = add(run, "hole", x, y, z, H.R)
-    th.tier = S.tierAt(run.rng, d, run.legendLeft)
+    th.tier = S.tierAt(run.rng, d)
     th.r = H.R + H.RK * (th.tier - 1)
     th.color = S.colorAt(run.rng, d, run.den)
-    th.world = pick(run.rng, U.WORLDS[th.color])
+    th.world = S.worldOf(run.rng, th.color)
     th.ly = d
     return th
   end
@@ -150,7 +163,8 @@ return function(U)
   local function finish(run, th)
     local tier = th.tier or 1
     run.done = { color = th.color, world = th.world, tier = tier, stars = U.TIERS.STARS[tier] or 3,
-      ly = th.ly or run.ly, shiny = S.shinyAt(tier, th.ly or run.ly), legend = tier == 4 }
+      ly = th.ly or run.ly, shiny = S.shinyAt(tier, th.ly or run.ly),
+      legend = S.legendOf(run.rng, tier, th.color, run.legendLeft) }
     event(run, "enter", th)
   end
 

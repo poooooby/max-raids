@@ -137,6 +137,12 @@ return function(mod)
   local makeUltraRide = loadSibling(mod, "src/ultra_ride.lua")
   local makeUltraSim = loadSibling(mod, "src/ultra_ride_sim.lua")
   local makeUltraModel = loadSibling(mod, "src/ultra_model.lua")
+  local makeUltraUI = loadSibling(mod, "src/ultra_ui.lua")
+  local makeUltraScreen = loadSibling(mod, "src/ultra_screen.lua")
+  local makeUltraWorld = loadSibling(mod, "src/ultra_world.lua")
+  local makeUltraWorlds = loadSibling(mod, "src/ultra_worlds.lua")
+  local UltraBackdrops = loadSibling(mod, "data/ultra_backdrops.lua")
+  local makeUltraAmbient = loadSibling(mod, "src/ultra_ambient.lua")
   local makeApi = loadSibling(mod, "src/raid_api.lua")
   local makeAchievements = loadSibling(mod, "src/achievements.lua")
   local AchievementData = loadSibling(mod, "data/raid_achievements.lua")
@@ -331,10 +337,14 @@ return function(mod)
 
   -- Ultra Space's warp ride (src/ultra_ride.lua): made at an Ultra Wormhole's ENTER, its riders'
   -- models read then (data/ultra_models.lua)
-  local UltraRide = nil
+  local UltraRide, UltraUI = nil, nil
+  if makeUltraUI then
+    local ok, ui = pcall(makeUltraUI, mod, { T = T, cjk = cjk })
+    if ok and type(ui) == "table" then UltraUI = ui else mod.log:warn("Ultra Space's look failed to build: %s", tostring(ui)) end
+  end
   if makeUltraRide and makeUltraSim and makeUltraModel and UltraData then
     local ok, ride = pcall(makeUltraRide, mod, { Render3d = makeRender3d, makeSim = makeUltraSim, makeUM = makeUltraModel,
-      U = UltraData, T = T,
+      U = UltraData, T = T, UI = UltraUI,
       loadData = function(path) return loadSibling(mod, path) end,
       image = function(path)
         local bytes = mod:read(path)
@@ -349,7 +359,98 @@ return function(mod)
     if ok and type(ride) == "table" then UltraRide = ride else mod.log:warn("the warp ride failed to build: %s", tostring(ride)) end
   end
 
-  Raid = makeRaid(mod, { T = T, cjk = cjk, Ride = UltraRide, Ultra = UltraData, N = N, Bosses = Bosses, Sprites = Sprites, Scene = Scene, Pad = Pad, HD = HD, Phases = Phases,
+  -- ------- Ultra Space's battle: the game's own wild battle, one on one, on our world's terrain
+  -- sheet (src/ultra_world.lua) - an Ultra Beast's world painted (src/ultra_worlds.lua), else the
+  -- wormhole's colour - the battle's terrain key is ours while it runs (BattleBg.sheetKey wrapped
+  -- once) -, the wormhole spent when it ends; an Ultra Beast's world moving over it
+  -- (src/ultra_ambient.lua, drawn from render.hud)
+  local UltraWorld = nil
+  if makeUltraWorld then
+    local worlds = nil
+    if makeUltraWorlds then
+      local okP, ww = pcall(makeUltraWorlds, type(UltraBackdrops) == "table" and UltraBackdrops or nil)
+      if okP and type(ww) == "table" then worlds = ww else mod.log:warn("Ultra Space's painted worlds failed to build: %s", tostring(ww)) end
+    end
+    local ok, w = pcall(makeUltraWorld, mod, { worlds = worlds })
+    if ok and type(w) == "table" then UltraWorld = w else mod.log:warn("Ultra Space's battle world failed to build: %s", tostring(w)) end
+  end
+  local ultraKey, ultraWorldId = nil, nil
+  local UltraAmbient = nil
+  local sheetKeyWrapped = false
+  local function wrapSheetKey()
+    if sheetKeyWrapped then return true end
+    local okB, BattleBg = pcall(require, "src.core.game3.battle.bg")
+    if not (okB and type(BattleBg) == "table" and type(BattleBg.sheetKey) == "function") then return false end
+    local sheetKey = BattleBg.sheetKey
+    BattleBg.sheetKey = function(...)
+      if ultraKey then return ultraKey end
+      return sheetKey(...)
+    end
+    sheetKeyWrapped = true
+    return true
+  end
+  -- (WoobleView's 3D battle scene builds the map round the player; given our world under the
+  -- sheet's key - its registerBattleWorld, features.battleWorld - it draws ours there instead)
+  local worldGiven = {}
+  -- (a painted world let go: given again with its new pictures when it comes back)
+  if UltraWorld then UltraWorld.onDrop = function(key) worldGiven[key] = nil end end
+  local function giveWoobleView(key, color, world)
+    if worldGiven[key] then return end
+    local okW, wv = pcall(mod.find, mod, "gen3-hd-sprites")
+    local ex = okW and type(wv) == "table" and type(wv.exports) == "table" and wv.exports or nil
+    if not (ex and type(ex.features) == "table" and ex.features.battleWorld and type(ex.registerBattleWorld) == "function") then return end
+    local spec = UltraWorld.worldSpec and UltraWorld.worldSpec(color, world)
+    if not spec then return end
+    local ok, res, why = pcall(ex.registerBattleWorld, key, spec)
+    if ok and res then worldGiven[key] = true
+    else mod.log:warn("Ultra Space: WoobleView did not take the battle's world (%s); its own scene shows", tostring(ok and why or res)) end
+  end
+  -- the sheet of a hole's world (an Ultra Beast's, else its colour's) put in the battle's terrains
+  -- under its key; false when it could not be
+  local function ultraTerrain(color, world)
+    local sheet = UltraWorld and UltraWorld.prep(color, world)
+    local okC, Chrome = pcall(require, "src.ui.game3.battle_chrome")
+    if not (sheet and okC and type(Chrome) == "table" and type(Chrome._terrains) == "table" and wrapSheetKey()) then return false end
+    local key = UltraWorld.key(color, world)
+    rawset(Chrome._terrains, key, sheet)
+    if type(Chrome._terrainMissing) == "table" then Chrome._terrainMissing[key] = nil end
+    -- (the intro's entry background under the same key: BattleChrome.entry reads its cache first)
+    if type(Chrome._entries) ~= "table" then Chrome._entries = {} end
+    Chrome._entries[key] = sheet.entry or false
+    giveWoobleView(key, color, world)
+    return key
+  end
+  -- foe: the battle's wild Pokemon ({ species, level, personality, otId, otSecretId, ivs });
+  -- info: { color, world, den, legendary }. True once the battle has begun
+  local function startUltraBattle(foe, info)
+    local okB, Bridge = pcall(require, "src.core.game3.battle_bridge")
+    if not (okB and Bridge and Bridge.startWild and lastGame) then return false, "no battle" end
+    ultraKey = ultraTerrain(info.color, info.world) or nil
+    -- (the world moving over it: an Ultra Beast's painted world - a fallback sheet has none)
+    local sheet = ultraKey and UltraWorld.sheets()[UltraWorld.painted(info.world) and info.world or ""]
+    ultraWorldId = sheet and sheet.world or nil
+    local den = info.den
+    local ok, res, why = pcall(Bridge.startWild, nil, lastGame, foe, {
+      -- (straight from the world's white card: no field transition, so our own fade at the end)
+      fade = false,
+      legendary = info.legendary or nil,
+      done = function(result)
+        ultraKey, ultraWorldId = nil, nil
+        if den and Dens and Dens.finish then pcall(Dens.finish, den) end
+        local okF, Fade = pcall(require, "src.ui.game3.fade")
+        if okF and Fade and Fade.begin and Fade.MODE then pcall(Fade.begin, Fade.MODE.FROM_BLACK, 1) end
+      end,
+    })
+    if not (ok and res) then
+      ultraKey, ultraWorldId = nil, nil
+      return false, tostring(ok and why or res)
+    end
+    return true
+  end
+
+  Raid = makeRaid(mod, { T = T, cjk = cjk, Ride = UltraRide, Ultra = UltraData, UltraUI = UltraUI,
+    UltraWorld = UltraWorld, ultraBattle = startUltraBattle,
+    makeUltraScreen = makeUltraScreen, N = N, Bosses = Bosses, Sprites = Sprites, Scene = Scene, Pad = Pad, HD = HD, Phases = Phases,
     BattlerHud = BattlerHud, Battle = Battle, Sim = type(Sim) == "table" and Sim or nil, Gmax = Gmax, TeamMoves = TeamMoves,
     Rewards = Rewards, Fx = makeFx and makeFx({ Scene = Scene, Sheets = PixelFx,
       read = function(path) return mod:read(path) end }) or nil, MoveFx = MoveFx, Sounds = Sounds,
@@ -466,11 +567,12 @@ return function(mod)
             mod.log:warn("dynamax: its move pad failed to build: %s", tostring(pad))
           end
         end
-        -- (a Kanto Gear with the battleUi API draws the Max Moves and the DYNAMAX button in its own
-        -- battle view instead: src/gear_battle.lua; the pad above is then never wanted)
+        -- (Gear Link, mod ID gear_link, the Kanto Gear fork with the battleUi API, draws the Max Moves
+        -- and the DYNAMAX button in its own battle view instead: src/gear_battle.lua; the pad above is
+        -- then never wanted)
         if makeGearBattle then
           local okG, gb = pcall(function()
-            local gear = mod.find and mod:find("kanto_gear")
+            local gear = mod.find and (mod:find("gear_link") or mod:find("kanto_gear"))
             local battleUi = gear and gear.exports and gear.exports.battleUi
             if type(battleUi) ~= "table" or battleUi.api ~= 1 then return nil end
             return makeGearBattle(mod, { api = battleUi, dmax = Dmax, ui = ui, T = T })
@@ -485,6 +587,11 @@ return function(mod)
           local okW, bw = pcall(makeBattleWeather, mod, { ui = ui, dex = dexExports })
           if okW and type(bw) == "table" then BattleWeather = bw
           else mod.log:warn("the battles' weather failed to build: %s", tostring(bw)) end
+        end
+        if makeUltraAmbient then
+          local okA, ua = pcall(makeUltraAmbient, mod, { ui = ui, world = function() return ultraWorldId end })
+          if okA and type(ua) == "table" then UltraAmbient = ua
+          else mod.log:warn("Ultra Space's worlds' motion failed to build: %s", tostring(ua)) end
         end
       else
         mod.log:warn("dynamax: its battle screen failed to build: %s", tostring(ui))
@@ -634,7 +741,7 @@ return function(mod)
     G.pop()
   end
 
-  local cloudWarned = false
+  local cloudWarned, ambientWarned = false, false
   -- the raid over the whole window, after the engine's own HUD
   mod.hooks:wrap("render.hud", function(next, game, viewport)
     lastGame = game or lastGame
@@ -679,6 +786,14 @@ return function(mod)
         if not okW and not cloudWarned then
           cloudWarned = true
           mod.log:warn("the battle's weather failed to draw: %s", tostring(errW))
+        end
+      end
+      -- (an Ultra Beast's world moving over its battle)
+      if UltraAmbient and ultraWorldId then
+        local okA, errA = pcall(UltraAmbient.draw, viewport)
+        if not okA and not ambientWarned then
+          ambientWarned = true
+          mod.log:warn("Ultra Space's world failed to draw: %s", tostring(errA))
         end
       end
       local okC, errC = pcall(DmaxUi.drawEnergy, viewport)
@@ -799,8 +914,9 @@ return function(mod)
   -- screen, its touches), through its public third-party modules API - a module whose shown()
   -- is true makes it step aside (kanto_gear runtime/modules.lua anyShown). The module is never
   -- available, so it has no tile in the Silph Store; nothing of the Gear's own code is touched.
+  -- Gear Link (mod ID gear_link) has the same modules API as Kanto Gear.
   do
-    local gear = mod.find and mod:find("kanto_gear")
+    local gear = mod.find and (mod:find("gear_link") or mod:find("kanto_gear"))
     local modules = gear and gear.exports and gear.exports.modules
     if modules and modules.api == 1 and type(modules.register) == "function" then
       local okReg, registered, why = pcall(modules.register, {
@@ -873,7 +989,7 @@ return function(mod)
   end
   mod.exports._test = { scene = Scene, pad = Pad, rules = N, dens = Dens, battlerHud = BattlerHud, battle = Battle, sim = Sim,
     rewards = Rewards, fx = Raid and Raid.Fx or nil, screen2 = Screen2, sounds = Sounds, pick = Pick, dyna = Dyna, api = Api,
-    padSecond = function(on) padForced = on end, difficulty = function(v) difficultyForced = v end,
+    padSecond = function(on) padForced = on end, ultraWorld = function() return UltraWorld, ultraKey, ultraWorldId, UltraAmbient end, ultraBattle = startUltraBattle, difficulty = function(v) difficultyForced = v end,
     moveInfo = function(v) moveInfoForced = v end,
     gearOptions = function(t) gearForced = t end, padWanted = function() return padWanted() end,
     dmax = Dmax, dmaxUi = DmaxUi, dmaxPad = function() return DmaxPad end, dmaxMode = function(v) dmaxForced = v end, band = BAND,

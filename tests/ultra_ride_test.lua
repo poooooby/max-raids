@@ -126,19 +126,40 @@ check(S.orbChanceAt(4000) > S.orbChanceAt(0), "more orbs farther out")
 -- ------------------------------------------------------------------ tiers, colours, shiny odds
 do
   local rng = rngOf(9)
-  local function count(d, left)
+  local function count(d)
     local n = { 0, 0, 0, 0 }
-    for _ = 1, 4000 do local t = S.tierAt(rng, d, left); n[t] = n[t] + 1 end
+    for _ = 1, 4000 do local t = S.tierAt(rng, d); n[t] = n[t] + 1 end
     return n
   end
-  local yes, no = function() return true end, function() return false end
-  local near = count(100, yes)
-  check(near[3] == 0 and near[4] == 0, "near: plain and halo holes only")
-  check(near[1] > near[2], "near: mostly plain")
-  local far = count(3500, yes)
-  check(far[4] > 200 and far[3] > far[1], "far: two halos and flowers")
-  local none = count(3500, no)
-  check(none[4] == 0, "no flower once every legendary is caught")
+  local near = count(100)
+  check(near[1] == 4000, "under 1000 light-years: type 1 only")
+  local mid = count(1200)
+  check(mid[4] == 0 and mid[3] > 0 and mid[2] > mid[3] and mid[1] > mid[2], "1000: mostly type 1, some 2, a few 3")
+  local far = count(4600)
+  check(far[4] > 100 and far[4] < 320 and far[2] > far[1], "4500 and on: type 2 commonest, type 4 about 5% (" .. far[4] .. ")")
+  check(count(2400)[4] == 0 and count(2500)[4] > 0, "type 4 from 2500 light-years")
+  -- (the shiny chance: Serebii's formula)
+  check(S.shinyAt(1, 0) == 1 and S.shinyAt(1, 9000) == 1, "type 1: 1%")
+  check(S.shinyAt(2, 0) == 1 and S.shinyAt(2, 999) == 1 and S.shinyAt(2, 1000) == 2 and S.shinyAt(2, 5000) == 10 and S.shinyAt(2, 9000) == 10, "type 2: 1 + steps, to 10%")
+  check(S.shinyAt(3, 2500) == 9 and S.shinyAt(3, 5000) == 19, "type 3: 1 + 2 a step, to 19%")
+  check(S.shinyAt(4, 2500) == 16 and S.shinyAt(4, 5000) == 36 and S.shinyAt(4, 7000) == 36, "type 4: 4 a step, to 36%")
+  -- (a legendary: by the type's chance, only while one of the colour's is left)
+  local function legends(tier, left)
+    local n = 0
+    for _ = 1, 4000 do if S.legendOf(rng, tier, "red", left) then n = n + 1 end end
+    return n
+  end
+  local yes, no = function(c) return c == "red" end, function() return false end
+  check(legends(1, yes) == 0, "type 1 never a legendary")
+  check(legends(4, yes) > legends(3, yes) and legends(3, yes) > legends(2, yes), "the higher the type, the likelier a legendary")
+  check(legends(4, yes) < 4000, "type 4: likelier, never sure")
+  check(legends(4, no) == 0, "no legendary once the colour's are caught")
+  check(#U.LEGENDS.white == 0 and #U.LEGENDS.blue > 0, "the legendaries by colour (none behind white)")
+  -- (the Ultra Beasts' worlds, the common ones likelier)
+  local seen = {}
+  for _ = 1, 4000 do local w = S.worldOf(rng, "white"); seen[w] = (seen[w] or 0) + 1 end
+  check((seen.deep_sea or 0) > (seen.ruin or 0) * 2, "Ultra Deep Sea (common) over Ultra Ruin (rare)")
+  check(U.BOSSES.ruin[1] == "GUZZLORD" and U.BOSSES.crater[1] == "CELESTEELA" and U.BOSSES.forest[1] == "KARTANA", "the Ultra Beasts in their worlds")
   local white = function(d)
     local n = 0
     for _ = 1, 4000 do if S.colorAt(rng, d) == "white" then n = n + 1 end end
@@ -148,8 +169,6 @@ do
   local reds = 0
   for _ = 1, 4000 do if S.colorAt(rng, 0, "red") == "red" then reds = reds + 1 end end
   check(reds > 1400, "the wormhole's own colour likelier (" .. reds .. " of 4000)")
-  check(S.shinyAt(4, 0) == 0, "no shiny boost at the start")
-  check(S.shinyAt(4, U.TIERS.FULL) == U.TIERS.SHINY[4] and S.shinyAt(4, U.TIERS.FULL * 2) == U.TIERS.SHINY[4], "the full shiny chance from FULL on")
   for c, worlds in pairs(U.WORLDS) do
     for _, w in ipairs(worlds) do
       check(U.WORLD_NAMES[w] ~= nil, w .. ": named")

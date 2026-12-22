@@ -59,7 +59,8 @@ return function(mod, deps)
 
   -- a portrait screen's ground past the den screen's box (top .. top + bh of an h tall screen): the
   -- red panel carried on from its edge above and below, the pale one beside it
-  function Den.ground(G, w, h, top, bh)
+  function Den.ground(G, w, h, top, bh, r)
+    if r and r.ultra and Den.ultraScreen then return Den.ultraScreen.ground(G, w, h, r.t, r.ultra) end
     local L = Den.LOOK
     G.setColor(L.PALE_TOP)
     G.rectangle("fill", 0, 0, w, top)
@@ -109,12 +110,24 @@ return function(mod, deps)
   function Den.open(r)
     r.party = roster()
     r.slots = {}
+    -- (an Ultra Wormhole has no team to pick: its battle is the game's own, with the party; on ENTER)
+    if r.ultra then
+      r.cursor, r.denMenu, r.denParty = 5, nil, nil
+      return
+    end
     for _, row in ipairs(r.party) do
       if #r.slots >= 4 then break end
       if canFight(row.mon) then r.slots[#r.slots + 1] = row end
     end
     -- (a quiet den: on EXIT, its only button)
-    r.cursor, r.denMenu, r.denParty = (r.key or r.ultra) and 1 or 6, nil, nil
+    r.cursor, r.denMenu, r.denParty = r.key and 1 or 6, nil, nil
+  end
+  -- (an Ultra Wormhole: one of the party able to battle)
+  function Den.ultraReady(r)
+    for _, row in ipairs(r.party or {}) do
+      if canFight(row.mon) then return true end
+    end
+    return false
   end
 
   function Den.members(r)
@@ -218,7 +231,26 @@ return function(mod, deps)
     return true
   end
 
+  -- an Ultra Wormhole's screen: the rider over ENTER and EXIT (side by side); left / right on the
+  -- rider changes it
+  local function ultraInput(r, input)
+    local function pressed(k) return input:wasPressed(k) end
+    local c = r.cursor
+    if c ~= 5 and c ~= 6 and c ~= 7 then c = 5; r.cursor = 5 end
+    if pressed("up") then r.cursor = 7
+    elseif pressed("down") then if c == 7 then r.cursor = 5 end
+    elseif pressed("left") or pressed("right") then
+      if c == 7 then seven(r) else r.cursor = c == 5 and 6 or 5 end
+    elseif pressed("a") then
+      if c == 5 then if not Rd.denStart() then se("SE_FAILURE") end
+      elseif c == 7 then seven(r)
+      else Rd.close() end
+    elseif pressed("start") then if not Rd.denStart() then se("SE_FAILURE") end
+    elseif pressed("b") then Rd.close() end
+  end
+
   function Den.input(r, input)
+    if r.ultra then return ultraInput(r, input) end
     local function pressed(k) return input:wasPressed(k) end
     if not (r.key or r.ultra) then
       -- (a quiet den: the crystal, if any, over EXIT)
@@ -251,10 +283,12 @@ return function(mod, deps)
     local crystal = sevenShown(r)
     -- (the crystal's pill gone from under the cursor: START)
     if c == 7 and not crystal then c = 5; r.cursor = 5 end
-    if pressed("up") then r.cursor = (c == 5 and crystal) and 7 or UP[c]
+    if pressed("up") then r.cursor = ((c == 5 or (c == 6 and r.ultra)) and crystal) and 7 or UP[c]
     elseif pressed("down") then r.cursor = ((c == 3 or c == 4) and crystal) and 7 or DOWN[c]
     elseif pressed("left") or pressed("right") then
-      if c == 7 and r.ultra then seven(r) else r.cursor = SIDE[c] end
+      if c == 7 and r.ultra then seven(r)
+      elseif r.ultra and (c == 5 or c == 6) then r.cursor = c == 5 and 6 or 5   -- (side by side there)
+      else r.cursor = SIDE[c] end
     elseif pressed("a") then
       if c <= 4 then Den.openMenu(r, c)
       elseif c == 5 then if not Rd.denStart() then se("SE_FAILURE") end
@@ -306,7 +340,7 @@ return function(mod, deps)
       return true
     end
     for i, t in ipairs(where.slots) do
-      if inRect(x, y, t) then Den.openMenu(r, i); return true end
+      if not r.ultra and inRect(x, y, t) then Den.openMenu(r, i); return true end
     end
     if inRect(x, y, where.start) then
       r.cursor = 5
@@ -347,6 +381,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     if q then G.draw(e.image, q, cx, cy, 0, k, k, (e.w or 32) / 2, (e.h or 32) / 2)
     else G.draw(e.image, cx, cy, 0, k, k, (e.w or 32) / 2, (e.h or 32) / 2) end
   end
+
+  Den.drawIcon, Den.canFight = drawIcon, canFight
 
   -- the buttons' colours (the battle pad's textured face takes one as its tint and its rim)
   Den.ACCENT = {
@@ -678,6 +714,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   end
 
   function Den.draw(G, w, h, r)
+    -- (an Ultra Wormhole's screen is its own: src/ultra_screen.lua)
+    if r.ultra and Den.ultraScreen then return Den.ultraScreen.draw(G, w, h, r) end
     local u = h / 360
     panels(G, w, h, r.t, lookOf(r))
     -- the Dynamax Crystal's pill (how many the bag holds; "Put it away" while one is in use)
@@ -721,6 +759,13 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     crystalPill(h - 148 * u, r.cursor == 7 and not menus)
     drawMenu(G, w, h, u, r)
     drawParty(G, w, h, u, r)
+  end
+
+  -- an Ultra Wormhole's screen (its drawing; the cursor, presses and taps stay these)
+  if deps.makeUltraScreen and deps.UI then
+    local ok, us = pcall(deps.makeUltraScreen, mod, { Rd = Rd, Den = Den, UI = deps.UI, T = T })
+    if ok and type(us) == "table" then Den.ultraScreen = us
+    elseif mod.log then mod.log:warn("Ultra Space: the wormhole's screen failed to build (%s); the den screen's look stands in", tostring(us)) end
   end
 
   return Den

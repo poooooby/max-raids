@@ -46,7 +46,9 @@ return function(mod, deps)
     local raid = deps.raid
     if not (raid and raid.active and raid.active()) then return false end
     local r = raid.current and raid.current()
-    if r and r.phase == "den" then return false end
+    -- (nothing of the pad's on the den screen or the warp ride: no frames pushed - each one read back
+    -- and sent is ~3 MB of strings for the collector)
+    if r and (r.phase == "den" or r.phase == "ride") then return false end
     local SS = bridge()
     return SS ~= nil and call(SS, "detected") == true
   end
