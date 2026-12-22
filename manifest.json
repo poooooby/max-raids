@@ -18,6 +18,7 @@
     "g9-battle-sprites-gen3@>=1.5.4"
   ],
   "optional_dependencies": [
+    "gear_link",
     "kanto_gear",
     "recomp_achievements"
   ],
@@ -27,6 +28,7 @@
   "dependency_sources": {
     "national_dex_gen3": "https://github.com/poooooby/national_dex_gen3",
     "g9-battle-sprites-gen3": "https://github.com/poooooby/g9-battle-sprites-gen3",
+    "gear_link": "https://github.com/poooooby/gear-link",
     "kanto_gear": "https://github.com/AverageConsumer/kanto-gear",
     "recomp_achievements": "https://github.com/ElvieBlooms/recomp_achievements"
   },

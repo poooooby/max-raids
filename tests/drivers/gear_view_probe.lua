@@ -125,7 +125,7 @@ local function body(game, log)
   -- A Gear with the battleUi API (the Gear Link build; src/gear_battle.lua): it draws the DYNAMAX
   -- button and the Max Moves in its own view, so the pad never comes. R still picks Dynamax.
   if Tt.dmaxUi.gearHost ~= nil then
-    local gear = game.mods.exports.kanto_gear
+    local gear = game.mods.exports.gear_link or game.mods.exports.kanto_gear
     local battleUi = gear and gear.battleUi
     check(battleUi ~= nil and battleUi.api == 1, "GEAR LINK: the Gear's battleUi")
     check(toMoves(), "GEAR LINK: the move menu")
