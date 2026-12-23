@@ -8,6 +8,7 @@
 
 local function body(game, log)
   local U = require("tests.drivers.util")
+  require("mods.max_raids.tests.drivers.no_companion")()
   local dir = os.getenv("SHOT_DIR") or "/tmp/max_raids"
   local clock = love.timer.getTime
   local function waitFor(pred, limit)

@@ -14,6 +14,7 @@ local ROUTES = { "ROUTE104", "ROUTE_2" }
 
 local function body(game, log)
   local U = require("tests.drivers.util")
+  require("mods.max_raids.tests.drivers.no_companion")()
   -- (SHOT_DIR set: a few frames saved along the way, to check a dry run - each save stalls the game a
   -- moment, so leave it unset for a recording)
   local shotDir = os.getenv("SHOT_DIR")
