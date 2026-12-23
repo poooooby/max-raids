@@ -678,7 +678,6 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   for i = 1, 4 do HINTS[i] = { key = "A", words = "" } end
   local nHints = 0
   local function add(key, words) nHints = nHints + 1; HINTS[nHints].key, HINTS[nHints].words = key, words end
-  local RIGHT = { { key = "START", words = "" }, { key = "B", words = "" } }
 
   -- ------- the focus ring, gliding to the cursor's rect
   local focus = { x = 0, y = 0, w = 0, h = 0, rad = 0, set = false, t = 0 }
@@ -847,17 +846,6 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     else add("A", T("Choose")) end
     local capH = 17 * u
     UI.hints(G, HINTS, nHints, pad, footY + footH / 2, capH, A)
-    if r.denParty or r.denMenu then
-      RIGHT[1].key, RIGHT[1].words = "B", T("Back")
-      UI.hints(G, RIGHT, 1, w - pad, footY + footH / 2, capH, A, true)
-    elseif quiet then
-      RIGHT[1].key, RIGHT[1].words = "B", T("Exit")
-      UI.hints(G, RIGHT, 1, w - pad, footY + footH / 2, capH, A, true)
-    else
-      RIGHT[1].key, RIGHT[1].words = "START", T("Start")
-      RIGHT[2].key, RIGHT[2].words = "B", T("Exit")
-      UI.hints(G, RIGHT, 2, w - pad, footY + footH / 2, capH, A, true)
-    end
   end
 
   return DL

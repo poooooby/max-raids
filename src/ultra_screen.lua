@@ -348,7 +348,6 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     else add("DPAD", T("Move")); add("A", T("Choose")) end
     return nHints
   end
-  local RIGHT = { { key = "START", words = "" }, { key = "B", words = "" } }
 
   -- the focus ring, gliding to the cursor's rect
   local focus = { x = 0, y = 0, w = 0, h = 0, rad = 0, set = false, t = 0 }
@@ -434,8 +433,6 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     local n = hintsFor(r)
     local capH = 17 * u
     UI.hints(G, HINTS, n, pad, footY + footH / 2, capH, A)
-    RIGHT[1].words, RIGHT[2].words = T("Enter"), T("Exit")
-    UI.hints(G, RIGHT, 2, w - pad, footY + footH / 2, capH, A, true)
   end
 
   return US

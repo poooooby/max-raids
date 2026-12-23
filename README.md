@@ -50,7 +50,7 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
 
 *After your eighth badge, Ultra Wormholes open on the routes.*
 
-<p align="center"><img src="assets/gultrascreen.jpg" width="760" alt="The Ultra Wormhole's screen: a white wormhole leading to the Ultra Beast worlds, with Lunala chosen as your ride"></p>
+<p align="center"><img src="assets/gultrascreen.jpg" width="760" alt="The Ultra Wormhole's screen: a white wormhole leading to the Ultra Beast worlds, with Solgaleo chosen as your ride"></p>
 
 *Choose Solgaleo or Lunala and enter.*
 
