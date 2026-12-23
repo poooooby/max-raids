@@ -1,10 +1,12 @@
 ![Galar Rising](assets/Galarrising.png)
 
-*Sword and Shield's Max Raid Battles in Ruby, Sapphire, Emerald, FireRed and LeafGreen.*
+*Sword and Shield's Max Raid Battles and Ultra Sun and Moon's Ultra Wormholes in Ruby, Sapphire,
+Emerald, FireRed and LeafGreen.*
 
 A mod for [Gen1Recomp](https://github.com/bryanthaboi/gen1recomp)'s Generation 3 games. After your
 first Gym Badge, Pokémon Dens appear along the routes. Choose four of your Pokémon, battle a giant
-Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
+Dynamax or Gigantamax Pokémon in 3D, then try to catch it. After your eighth, Ultra Wormholes open
+too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beasts.
 
 > [!NOTE]
 > **Requires [WoobleDex](https://github.com/poooooby/national_dex_gen3) 1.19.5 or newer and
@@ -15,6 +17,10 @@ Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
 <p align="center"><img src="assets/gpillars.png" width="760" alt="Red pillars of light rising from two Pokémon Dens in the tall grass of a route"></p>
 
 *A beam of light means a Pokémon is waiting in the den. Walk up and press A.*
+
+<p align="center"><img src="assets/gdenlobby.jpg" width="760" alt="The den screen: a Gigantamax Pokémon's silhouette with four stars and its types, beside your team of four and the Start button"></p>
+
+*See what's waiting and choose your four, from your party or your boxes.*
 
 <p align="center"><img src="assets/gdenintro.gif" width="760" alt="The raid's intro: the camera pulls back from your team to reveal Gigantamax Charizard"></p>
 
@@ -40,6 +46,22 @@ Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
 
 *Gym Leaders Dynamax their ace too. Pick your Max Move.*
 
+<p align="center"><img src="assets/gultrahole.png" width="760" alt="A red Ultra Wormhole swirling in the tall grass of Route 101"></p>
+
+*After your eighth badge, Ultra Wormholes open on the routes.*
+
+<p align="center"><img src="assets/gultrascreen.jpg" width="760" alt="The Ultra Wormhole's screen: a white wormhole leading to the Ultra Beast worlds, with Lunala chosen as your ride"></p>
+
+*Choose Solgaleo or Lunala and enter.*
+
+<p align="center"><img src="assets/gultraride.jpg" width="760" alt="The Ultra Warp Ride: Solgaleo racing through a swirling blue tunnel, flying through gold rings toward a glowing wormhole"></p>
+
+*Fly through the rings of light, dodge the electrified orbs, and go as far as you dare.*
+
+<p align="center"><img src="assets/gultrabattle.jpg" width="760" alt="A wild Buzzwole in the Ultra Jungle, a smoking volcano and palm trees behind it"></p>
+
+*The wormhole's world is where you battle what you find there.*
+
 ## ✨ Features
 
 - 🗺️ **Dens on every route:** one or two per route, each with a new raid every day. A den you've
@@ -61,6 +83,19 @@ Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
   and the Gigantamax Factor if it came from a Gigantamax raid. Shinies appear 1 time in 4,096.
 - 🎁 **Rewards:** Exp. Candies, TMs, berries, treasures, Dynamax Candy, Max Mushrooms and more.
 - 💎 **Dynamax Crystals** let you call a legendary or mythical Pokémon at any den.
+- 🌀 **Ultra Wormholes:** after your eighth Gym Badge, a den is sometimes a swirling portal of red,
+  blue, green, yellow or white light instead. Each one takes you on a single ride, then closes until
+  the next day.
+- ☀️ **The Ultra Warp Ride:** ride Solgaleo or Lunala through Ultra Space (you don't need to own
+  them). Fly through gold rings of light to speed up, and steer clear of electrified orbs that slow
+  you down. The farther you go, the rarer the wormholes you pass, the better the odds of a shiny,
+  and the likelier a legendary Pokémon. Fly into a wormhole, or slow down and the nearest one pulls you in. Your best
+  ride is remembered.
+- 🌍 **Eleven worlds:** a wormhole's colour tells you where it leads. Red is Cliff World, blue Water
+  World, green Rocky World and yellow Cave World. White leads to the seven Ultra Beast worlds, the
+  homes of Nihilego, Buzzwole, Pheromosa, Xurkitree, Kartana, Celesteela and Guzzlord. A legendary
+  Pokémon you haven't caught yet may be waiting instead. You battle it with your own party in a
+  regular wild battle, set in its world (in 3D with WoobleView's Battle Scene).
 - 🔴 **Dynamax in your own battles:** the dens' awakening gives you a Dynamax Band. In Gym Leader,
   Elite Four, Champion and rival battles (or wherever the DYNAMAX option says), one of your Pokémon
   can Dynamax once per battle for three turns. A short scene plays as it grows, always at normal
@@ -83,7 +118,10 @@ Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
 - 👑 **Leaders Dynamax too:** once you have the band, Gym Leaders, the Elite Four, the Champion and
   rivals Dynamax their last Pokémon, Gigantamaxing it when it has a Gigantamax form.
 - 🎮 **One screen or two:** the battle menu can go on a second screen, following Kanto Gear's Display
-  Mode.
+  Mode. With the Gear's HGSS or C-Gear theme, the raid's battle menu is drawn in the Gear's own look,
+  and it glows red with Dynamax energy while you Dynamax.
+- 🧱 **Papermon:** dens, their pillars of light and Ultra Wormholes stand in Papermon's 3D
+  overworld.
 - 🎵 **Original raid music** for dens, battles and catches.
 - 🏆 **14 achievements** when Recomp Achievements is installed.
 - 🧩 **Other mods can add their own raids:** see [the Raid API](docs/RAID_API.md).
@@ -105,6 +143,8 @@ Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
 
 - **A** picks, **B** goes back, and the **D-pad** moves the cursor.
 - **START** on the den screen starts the raid.
+- On an Ultra Wormhole's screen, go **up** to choose Solgaleo or Lunala, and pick **ENTER** to ride.
+  Steer the ride with the **D-pad** or **stick**, or hold a finger where you want to go.
 - **SELECT** or **R** on the move list presses DYNAMAX.
 - In the game's own battles, **R** (or **START**) on the move list picks Dynamax. The key beside the
   DYNAMAX button shows what to press: the key R is bound to when you last used the keyboard (**E**
@@ -138,6 +178,13 @@ Dynamax or Gigantamax Pokémon in 3D, then try to catch it.
 - **Type icons:** [PokéSprite](https://github.com/msikma/pokesprite) by msikma and contributors.
 - **Dynamax Band, Dynamax icon and the giants' pattern:** from Lucidious89's [DBK] Dynamax plugin for Pokémon Essentials; the Dynamax scene follows its animation.
 - **Max Move power:** from Pokémon Showdown's data (MIT).
+- **Solgaleo and Lunala's 3D models:** "Solgaleo" and "Lunala- Minecraft Bedrock model" by
+  [Galanodel](https://sketchfab.com/Galanodel) (CC BY 4.0).
+- **Ultra Space's font:** [Rubik](https://github.com/googlefonts/rubik) by The Rubik Project Authors
+  (SIL Open Font License 1.1).
+- **Kanto Gear's look for the battle menu:** Kanto Gear's UI kit by AverageConsumer and poooooby
+  (MIT).
+- **The Ultra Beast worlds' backdrops:** made for Galar Rising.
 
 Pokémon and their designs are © Nintendo / Creatures Inc. / GAME FREAK Inc. This is an unofficial
 fan project.

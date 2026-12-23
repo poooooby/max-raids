@@ -56,6 +56,13 @@ assets/gdenintro.gif
 assets/gdenui.png
 assets/gdenatflow.gif
 assets/grewards.png
+assets/gdmaxintro.png
+assets/gdmaxgym.png
+assets/gdenlobby.jpg
+assets/gultrahole.png
+assets/gultrascreen.jpg
+assets/gultraride.jpg
+assets/gultrabattle.jpg
 tests/drivers/woh_probe.lua
 tests/drivers/profile_probe.lua
 tests/lib/AppleCake/AppleCake.lua

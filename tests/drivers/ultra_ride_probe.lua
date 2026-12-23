@@ -90,7 +90,8 @@ local function body(game, log)
     end
     log(("heap on %s: %.1f KB a frame"):format(what, rises > 0 and rise / rises or 0))
   end
-  local mapId = os.getenv("PROBE_ROUTE") or "EM_ROUTE101"
+  local mapId = os.getenv("PROBE_ROUTE") or ({ firered = "FR_ROUTE_1", leafgreen = "FR_ROUTE_1", ruby = "RU_ROUTE101",
+    sapphire = "RU_ROUTE101" })[os.getenv("POKEPORT_VERSION") or ""] or "EM_ROUTE101"
   check(goTo(mapId, 8, 8), "on " .. mapId)
   heapRise("the field", 60)
   waitFor(function() return Dn.forMap(mapId) ~= nil end, 120)
