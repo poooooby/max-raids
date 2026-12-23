@@ -91,3 +91,4 @@ tests/drivers/ultra_worlds_probe.lua
 tests/drivers/gear_skin_probe.lua
 tests/drivers/gear_raid_probe.lua
 tests/drivers/no_companion.lua
+tests/drivers/field_render_probe.lua

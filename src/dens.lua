@@ -848,40 +848,136 @@ return function(mod, deps)
     purple = { color = { 0.8, 0.35, 1 }, core = { 1, 0.92, 0.95 }, spark = { 1, 0.95, 0.95 }, height = 160, width = 1,
       sparks = 10, flicker = 1 },
   }
+  -- a beam of style st, its column's foot (the pit's middle) at (x, y) px, at time t
+  local function drawBeam(G, x, y, st, t)
+    local c, core, sp = st.color, st.core, st.spark
+    local hgt = st.height
+    -- a soft glow round the column, then its body, then a white-hot core, flickering; each
+    -- fades out toward its top
+    local flick = 1 - 0.15 * st.flicker + 0.15 * st.flicker * math.sin(t * 9)
+    for k = 0, 3 do
+      local w = (9 - k * 2 + math.sin(t * 5 + k) * 0.5) * st.width
+      G.setColor(c[1], c[2], c[3], (0.14 + 0.1 * k) * flick)
+      beamColumn(G, x - w, y - hgt, w * 2, hgt)
+    end
+    G.setColor(core[1], core[2], core[3], 0.85 * flick)
+    beamColumn(G, x - st.width, y - hgt, 2 * st.width, hgt)
+    -- sparks rising in it
+    for k = 1, st.sparks do
+      local u = (t * 0.35 + k * 0.137) % 1
+      G.setColor(sp[1], sp[2], sp[3], 0.8 * (1 - u))
+      G.rectangle("fill", x - floor(4 * st.width) + ((k * 37) % floor(9 * st.width + 0.5)), y - u * hgt, 1, 2)
+    end
+  end
+
+  -- ------- other mods' field renderers. The beam and the wormhole are actors with a `renderer`
+  -- (and no `draw`), which the engine's field, SuperVoxel69's capture and Papermon's 3D field all
+  -- take: renderer:draw(x, y, camX, camY) draws it as a field actor; drawSize(facing) gives Papermon
+  -- the box it needs (w, h, its scale k - a box is at most 128 px, so a beam is drawn 1 / k as big
+  -- there and stood up k times larger). SuperVoxel69 draws each actor into a 96 x 80 slot, too short
+  -- for a beam: there the beam is handed over as a card (its exports.actors.card), a picture of it
+  -- kept in a canvas per style, drawn each step (never in a draw). lit: Papermon keeps a renderer's
+  -- colours at night (they give their own light)
+  Dn.PAPER = { BEAM_W = 48, BEAM_H = 120, PORTAL_W = 48, PORTAL_H = 72, LIT = true }
+  -- (renderer.lit is Dn.PAPER.LIT, read each frame: a driver turns it off to compare)
+  local litRenderer = { __index = function(_, k) if k == "lit" then return Dn.PAPER.LIT end end }
+  local svActors = false
+  local function voxelActors()
+    if svActors == false then
+      svActors = nil
+      local okF, sv = pcall(mod.find, mod, "supervoxel69")
+      local ex = okF and sv and sv.exports
+      if ex and type(ex.actors) == "table" and type(ex.actors.card) == "function" then svActors = ex.actors end
+    end
+    return svActors
+  end
+  local beamCards = {}  -- style -> { canvas, w, h, t }
+  local function beamCardSize(st)
+    return 2 * math.ceil(10 * st.width) + 4, st.height + 8
+  end
+  -- (each step while SuperVoxel69 draws the field: the beams on the map drawn into their cards)
+  local function stepBeamCards()
+    local sv = voxelActors()
+    if not sv then return end
+    local P = engine("src.render.Pipelines")
+    if not (P and P.worldPipeline and P.worldPipeline() == "supervoxel69") then return end
+    local G = love and love.graphics
+    if not (G and G.newCanvas) then return end
+    local t = love.timer and love.timer.getTime() or 0
+    for _, a in pairs(beams) do
+      local st = a.live and a.style
+      if st then
+        local card = beamCards[st]
+        local w, h = beamCardSize(st)
+        if not card or card.w ~= w or card.h ~= h then
+          local ok, c = pcall(G.newCanvas, w, h, { dpiscale = 1 })
+          if ok and c then
+            c:setFilter("nearest", "nearest")
+            card = { canvas = c, w = w, h = h, spec = { image = c, ox = w / 2, oy = h, scale = 1, shadow = false } }
+            beamCards[st] = card
+          end
+        end
+        if card and card.t ~= t then
+          card.t = t
+          G.push("all")
+          G.origin()
+          G.setCanvas(card.canvas)
+          G.clear(0, 0, 0, 0)
+          drawBeam(G, w / 2, h - 8, st, t)
+          G.pop()
+        end
+      end
+    end
+  end
+  local function beamDraw(self, x, y, camX, camY)
+    local G = love and love.graphics
+    if not G then return end
+    Dn.beamDraws = (Dn.beamDraws or 0) + 1
+    local a = self.actor
+    local st = a.style
+    -- (SuperVoxel69 capturing its actors: the beam as a card, when its picture is ready)
+    local sv = svActors
+    if sv and sv.capturing() then
+      local card = beamCards[st]
+      if card then
+        card.spec.x, card.spec.y = x + 8, y + 16
+        if sv.card(card.spec) then
+          Dn.beamCards = (Dn.beamCards or 0) + 1
+          return
+        end
+      end
+    end
+    local t = love.timer and love.timer.getTime() or 0
+    local pr, pg, pb, pa = G.getColor()
+    local k = self.k or 1
+    self.k = nil
+    -- (from inside the pit, the tile's middle)
+    local bx, by = floor(x + 8 - camX), floor(y + 8 - camY)
+    if k ~= 1 then
+      G.push()
+      G.translate(bx, by + 8)
+      G.scale(1 / k)
+      G.translate(-bx, -by - 8)
+      drawBeam(G, bx, by, st, t)
+      G.pop()
+    else
+      drawBeam(G, bx, by, st, t)
+    end
+    G.setColor(pr, pg, pb, pa)
+  end
+  local function beamSize(self)
+    local st = self.actor.style
+    local P = Dn.PAPER
+    local k = math.max(1, (st.height + 8) / P.BEAM_H)
+    local w = math.max(P.BEAM_W, math.ceil((2 * math.ceil(10 * st.width) + 4) / k))
+    self.k = k
+    return w, P.BEAM_H, k
+  end
   local function beamActor(key, den, i)
     local a = beams[key]
     if not a then
       a = { kind = "max_raids_beam", i = 92000 + i, elevation = 3, oamPriority = 1 }
-      a.draw = function(self, camX, camY)
-        local G = love and love.graphics
-        if not G then return end
-        Dn.beamDraws = (Dn.beamDraws or 0) + 1
-        local st = self.style
-        local t = love.timer and love.timer.getTime() or 0
-        local x = floor(self.x + 8 - camX)
-        -- from inside the pit, the tile's middle
-        local y = floor(self.y + 8 - camY)
-        local c, core, sp = st.color, st.core, st.spark
-        local pr, pg, pb, pa = G.getColor()
-        local hgt = st.height
-        -- a soft glow round the column, then its body, then a white-hot core, flickering; each
-        -- fades out toward its top
-        local flick = 1 - 0.15 * st.flicker + 0.15 * st.flicker * math.sin(t * 9)
-        for k = 0, 3 do
-          local w = (9 - k * 2 + math.sin(t * 5 + k) * 0.5) * st.width
-          G.setColor(c[1], c[2], c[3], (0.14 + 0.1 * k) * flick)
-          beamColumn(G, x - w, y - hgt, w * 2, hgt)
-        end
-        G.setColor(core[1], core[2], core[3], 0.85 * flick)
-        beamColumn(G, x - st.width, y - hgt, 2 * st.width, hgt)
-        -- sparks rising in it
-        for k = 1, st.sparks do
-          local u = (t * 0.35 + k * 0.137) % 1
-          G.setColor(sp[1], sp[2], sp[3], 0.8 * (1 - u))
-          G.rectangle("fill", x - floor(4 * st.width) + ((k * 37) % floor(9 * st.width + 0.5)), y - u * hgt, 1, 2)
-        end
-        G.setColor(pr, pg, pb, pa)
-      end
+      a.renderer = setmetatable({ actor = a, draw = beamDraw, drawSize = beamSize }, litRenderer)
       beams[key] = a
     end
     a.x, a.y, a.sortY, a.stars = den.x * 16, den.y * 16, den.y * 16 + 15.5, den.stars
@@ -894,6 +990,8 @@ return function(mod, deps)
       a.style = rare and Dn.BEAM_STYLE.purple or Dn.BEAM_STYLE.red
     end
     a.rare = a.style == Dn.BEAM_STYLE.purple
+    a.live = true
+    voxelActors()
     return a
   end
 
@@ -1028,31 +1126,98 @@ return function(mod, deps)
     end
   end
   local portals = {}
+  local function portalDraw(self, x, y, camX, camY)
+    local G = love and love.graphics
+    if not G then return end
+    Dn.portalDraws = (Dn.portalDraws or 0) + 1
+    self.k = nil
+    local a = self.actor
+    local P = Dn.PORTAL
+    local c = P.COLORS[a.color] or P.COLORS.white
+    local t = love.timer and love.timer.getTime() or 0
+    local cx = floor(x + 8 - camX)
+    local foot = floor(y + 16 - camY)
+    local cy = foot - P.LIFT
+    local pr, pg, pb, pa = G.getColor()
+    -- its light on the ground under it
+    G.setColor(c[1], c[2], c[3], 0.22 + 0.05 * math.sin(t * 3))
+    G.ellipse("fill", cx, foot - 2, 11, 3)
+    Dn.drawPortal(G, cx, cy, P.SIZE, a.color, t)
+    G.setColor(pr, pg, pb, pa)
+  end
+  local function portalSize(self)
+    return Dn.PAPER.PORTAL_W, Dn.PAPER.PORTAL_H, 1
+  end
   local function portalActor(key, den, i)
     local a = portals[key]
     if not a then
       a = { kind = "max_raids_portal", i = 93000 + i, elevation = 3, oamPriority = 1 }
-      a.draw = function(self, camX, camY)
-        local G = love and love.graphics
-        if not G then return end
-        Dn.portalDraws = (Dn.portalDraws or 0) + 1
-        local P = Dn.PORTAL
-        local c = P.COLORS[self.color] or P.COLORS.white
-        local t = love.timer and love.timer.getTime() or 0
-        local cx = floor(self.x + 8 - camX)
-        local foot = floor(self.y + 16 - camY)
-        local cy = foot - P.LIFT
-        local pr, pg, pb, pa = G.getColor()
-        -- its light on the ground under it
-        G.setColor(c[1], c[2], c[3], 0.22 + 0.05 * math.sin(t * 3))
-        G.ellipse("fill", cx, foot - 2, 11, 3)
-        Dn.drawPortal(G, cx, cy, P.SIZE, self.color, t)
-        G.setColor(pr, pg, pb, pa)
-      end
+      a.renderer = setmetatable({ actor = a, draw = portalDraw, drawSize = portalSize }, litRenderer)
       portals[key] = a
     end
     a.x, a.y, a.sortY, a.color = den.x * 16, den.y * 16, den.y * 16 + 15.5, den.ultra
     return a
+  end
+
+  -- ------- the den's own sprite under Papermon: its 3D field draws only objects with one of the
+  -- game's graphics ids, so while it owns the field each den is also an actor drawing its
+  -- registered sprite (the engine's game.data.sprites[id]: its picture and first frame), stood up
+  -- as Papermon stands any actor
+  local pits, pitImages = {}, {}
+  local function spriteFrame(id)
+    local Field = engine("src.core.game3.field")
+    local game = Field and Field._game or mod.game
+    local sprites = game and game.data and (game.data.sprites or game.data.gen2Sprites)
+    local def = sprites and sprites[id]
+    local img = def and def.image
+    -- (a registered sprite's image is its file's path until the engine draws it: loaded here once)
+    if type(img) == "string" then
+      local got = pitImages[img]
+      if got == nil then
+        local ok, i = pcall(love.graphics.newImage, img)
+        got = ok and i or false
+        if got then got:setFilter("nearest", "nearest") end
+        pitImages[img] = got
+      end
+      img = got
+    end
+    if type(img) ~= "userdata" or not img.getDimensions then return nil end
+    return img, def
+  end
+  local pitQuads = setmetatable({}, { __mode = "k" })
+  local function pitDraw(self, x, y, camX, camY)
+    local G = love and love.graphics
+    if not G then return end
+    self.k = nil
+    local img, def = spriteFrame(self.actor.sprite)
+    if not img then return end
+    local fw, fh = def.frameWidth or Dn.SIZE, def.frameHeight or Dn.SIZE
+    local q = pitQuads[img]
+    if not q then
+      local iw, ih = img:getDimensions()
+      q = G.newQuad(0, 0, fw, fh, iw, ih)
+      pitQuads[img] = q
+    end
+    -- (as the field draws an object: its anchor row ANCHOR_Y 12 px down its cell)
+    local ax, ay = def.anchorX or fw / 2, def.anchorY or Dn.ANCHOR_Y
+    Dn.pitDraws = (Dn.pitDraws or 0) + 1
+    G.draw(img, q, floor(x + 8 - ax - camX), floor(y + 12 - ay - camY))
+  end
+  local function pitSize() return 48, 48, 1 end
+  local function pitActor(key, den, i)
+    local a = pits[key]
+    if not a then
+      a = { kind = "max_raids_den", i = 94000 + i, elevation = 3, oamPriority = 1 }
+      a.renderer = { actor = a, draw = pitDraw, drawSize = pitSize }
+      pits[key] = a
+    end
+    a.x, a.y, a.sortY, a.sprite = den.x * 16, den.y * 16, den.y * 16 + 15, spriteFor(den)
+    return a
+  end
+  local function papermonField()
+    local P = engine("src.render.Pipelines")
+    local id = P and P.worldPipeline and P.worldPipeline()
+    return type(id) == "string" and id:sub(1, 8) == "papermon"
   end
 
   -- ------- hooks
@@ -1113,6 +1278,15 @@ return function(mod, deps)
             end
           end
           for k = j + 1, n do actors[k] = nil end
+          for _, b in pairs(beams) do b.live = false end
+          if papermonField() then
+            for i, den in ipairs(list or NONE) do
+              if spawned[mapId][i] then actors[#actors + 1] = pitActor(mapId .. ":" .. i, den, i) end
+            end
+            for i, den in ipairs(ext or NONE) do
+              if extSpawned[den.ext.key] then actors[#actors + 1] = pitActor("x:" .. den.ext.key, den, 500 + i) end
+            end
+          end
           for i, den in ipairs(list or NONE) do
             if Dn.isLive(den) then
               if den.ultra then actors[#actors + 1] = portalActor(mapId .. ":" .. i, den, i)
@@ -1139,6 +1313,10 @@ return function(mod, deps)
       do
         local ok, err = pcall(Dn.stepAwaken, tonumber(dt))
         if not ok then mod.log:warn("dens: the awakening: %s", tostring(err)) end
+      end
+      do
+        local ok, err = pcall(stepBeamCards)
+        if not ok then mod.log:warn("dens: the beam's card: %s", tostring(err)) end
       end
       if Dn.pending then
         local ok, done = pcall(Dn.ensure)
