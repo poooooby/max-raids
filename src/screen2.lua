@@ -5,7 +5,10 @@
 -- without stalling the GPU (requestImageData / pollImageData where LOVE has them, as Kanto Gear and
 -- PlayNav do; else the blocking read), then pushed; its taps come back through pollTouch in the
 -- pushed frame's pixels. Kanto Gear stands down meanwhile (main.lua's store module).
---   S2 = screen2(mod, { Pad, raid = Raid, on = function() -> bool, press = function(id, released) })
+--   S2 = screen2(mod, { Pad, raid = Raid, on = function() -> bool, press = function(id, released),
+--     gear = the Gear's look (src/gear_raid_view.lua) or nil })
+--   With Kanto Gear's look ready (the Gear installed, its THEME one of its skins) the frame is the
+--   Gear's own battle view at its own 240 x 216, as the Gear pushes it; else the raid's pad at W x H.
 --   S2.update(now) ; S2.active() ; S2.state.on (the pad on the display this step) ; S2.bridge (a
 --   stand-in for drivers; false = none)
 
@@ -13,7 +16,7 @@ return function(mod, deps)
   local S2 = { W = 960, H = 840, FPS = 30, STALE_S = 1.0 }
   local Pad = deps.Pad
   local state = { canvas = nil, pending = nil, pushAt = -1, held = nil, enabled = false, retryAt = 0,
-    shown = false, pushes = 0 }
+    shown = false, pushes = 0, heldAt = nil, w = S2.W, h = S2.H }
   S2.state = state
 
   local real = nil
@@ -62,8 +65,30 @@ return function(mod, deps)
 
   -- a finger on the frame: down holds a button (pressed in, the selection on it), up on the same
   -- button picks it, off it or cancelled lets go
+  -- the Gear's look when it is ready, else nil
+  local function gearLook()
+    local gv = deps.gear
+    if gv and gv.ready() then return gv end
+    return nil
+  end
+  S2.gearLook = gearLook
+
+  local heldPt = { x = 0, y = 0 }
   function S2.touch(action, x, y)
-    local hit = Pad.hitSecond(x, y)
+    local gv = gearLook()
+    local hit
+    if gv then
+      local raid = deps.raid
+      hit = gv.hit(raid and raid.current and raid.current(), x, y)
+      if action == "down" or action == "move" then
+        heldPt.x, heldPt.y = x, y
+        state.heldAt = heldPt
+      else
+        state.heldAt = nil
+      end
+    else
+      hit = Pad.hitSecond(x, y)
+    end
     if action == "down" then
       state.held = hit
       if hit and deps.press then deps.press(hit, false) end
@@ -80,16 +105,25 @@ return function(mod, deps)
 
   local function drawFrame(r)
     local G = love.graphics
+    local gv = gearLook()
+    local w, h = S2.W, S2.H
+    if gv then w, h = gv.W or 240, gv.H or 216 end
+    if state.canvas and (state.w ~= w or state.h ~= h) then
+      if state.canvas.release then pcall(state.canvas.release, state.canvas) end
+      state.canvas = nil
+    end
     if not state.canvas then
-      local ok, c = pcall(G.newCanvas, S2.W, S2.H, { dpiscale = 1 })
+      local ok, c = pcall(G.newCanvas, w, h, { dpiscale = 1 })
       if not ok then return nil end
-      state.canvas = c
+      state.canvas, state.w, state.h = c, w, h
     end
     G.push("all")
     G.origin()
     G.setCanvas(state.canvas)
     G.clear(0, 0, 0, 1)
-    local ok, err = pcall(Pad.drawSecond, G, S2.W, S2.H, r, state.held)
+    local ok, err
+    if gv then ok, err = pcall(gv.draw, G, r, state.heldAt)
+    else ok, err = pcall(Pad.drawSecond, G, w, h, r, state.held) end
     G.setCanvas()
     G.pop()
     if not ok then mod.log:warn("second screen draw failed: %s", tostring(err)) end
@@ -98,7 +132,7 @@ return function(mod, deps)
 
   -- one frame out, its pixels freed at once (the bridge copies them)
   local function push(SS, data)
-    local shown = call(SS, "push", data, S2.W, S2.H, 0x000000, "secondary")
+    local shown = call(SS, "push", data, state.w, state.h, 0x000000, "secondary")
     if data and data.release then pcall(data.release, data) end
     state.shown = shown ~= false and shown ~= nil
     state.pushes = state.pushes + 1
@@ -109,7 +143,7 @@ return function(mod, deps)
     -- for a mod sharing the display to stand down meanwhile)
     state.on = S2.active()
     if not state.on then
-      state.held, state.pending, state.enabled = nil, nil, false
+      state.held, state.heldAt, state.pending, state.enabled = nil, nil, nil, false
       return false
     end
     local SS = bridge()

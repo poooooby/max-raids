@@ -1,4 +1,4 @@
--- Kanto Gear's battle view, with its battleUi API (api 1; the Gear Link build): in GEAR and FULL
+-- Kanto Gear's battle view, with its battleUi API (api 1): in GEAR and FULL
 -- GEAR the Gear draws the move menu on its own screen, so Dynamax goes through that API instead of
 -- our Max Move pad (src/dmax_pad.lua) standing in for the Gear:
 --   registerActionButton  DYNAMAX (order 10: before any other mod's), shown as the game's own

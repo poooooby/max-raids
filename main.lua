@@ -152,6 +152,11 @@ return function(mod)
   local makeDmaxUi = loadSibling(mod, "src/dmax_ui.lua")
   local makeDmaxPad = loadSibling(mod, "src/dmax_pad.lua")
   local makeGearBattle = loadSibling(mod, "src/gear_battle.lua")
+  local makeGearSkin = loadSibling(mod, "src/gear_skin.lua")
+  local makeGearRaidView = loadSibling(mod, "src/gear_raid_view.lua")
+  local makeGearDmaxLook = loadSibling(mod, "src/gear_dmax_look.lua")
+  local makeGearRaidPad = loadSibling(mod, "src/gear_raid_pad.lua")
+  local makeGearLayout = loadSibling(mod, "src/gear_layout.lua")
   local makeBattleWeather = loadSibling(mod, "src/battle_weather.lua")
   if not (N and Bosses and Sprites and makeScene and makePad and makeRaid) then
     mod.log:error("Galar Rising is missing files; it stays off -- reinstall the mod")
@@ -285,6 +290,16 @@ return function(mod)
   local function padOnSecond()
     return padWanted() and Screen2 ~= nil and Screen2.detected()
   end
+  -- Kanto Gear's look for the raid's pad (made below): on the second screen with it, or on the main
+  -- window in the Gear's split when the Gear's screen has no display of its own
+  local GearSkin, GearView, GearPad = nil, nil, nil
+  local function padOnGearMain()
+    if padOnSecond() then return false end
+    if mod.options:get("kanto_gear") == false or gearOption("display_mode") == nil then return false end
+    return GearView ~= nil and GearView.ready() ~= nil
+  end
+  -- (the Gear's combined split of the window, shared by the raid's pad and the Max Move pad)
+  local GearLayout = makeGearLayout and makeGearLayout(function(key) return gearOption(key) end) or nil
 
   -- ------- the layer over the field (the engine's Gen 3 UI stack): it pauses the field, takes the
   -- pad and keyboard, and is updated outside the draw (where the den renders); it paints black in
@@ -312,6 +327,13 @@ return function(mod)
       local ok, err = pcall(Screen2.update)
       if not ok then mod.log:warn("second screen failed: %s", tostring(err)) end
     end
+    -- (the Gear's look made in START's black, ahead of the pad's first frame)
+    if GearSkin and not GearSkin.made() and Raid and Raid.current then
+      local r = Raid.current()
+      if r and r.starting and GearSkin.theme() then pcall(GearSkin.skin) end
+    end
+    -- (the Gear's look on the main window: its frame, drawn here too)
+    if GearPad then pcall(GearPad.update) end
   end
   function Layer.draw()
     local G = love and love.graphics
@@ -473,7 +495,8 @@ return function(mod)
     -- (a raid's start and its end: told to the mod whose raid it was, and as events for any mod)
     onRaidStart = function(info, ext) if Api then Api.started(info, ext) end end,
     onRaidEnd = function(info, ext) if Api then Api.ended(info, ext) end end,
-    padOnSecond = padOnSecond,
+    -- (the raid's own pad stands aside for the Gear's look on the main window as for the second screen)
+    padOnSecond = function() return padOnSecond() or padOnGearMain() end,
     moveInfo = function() return moveInfoForced or mod.options:get("move_info") end,
     onOpen = function()
       -- (CUSTOM's file read again, so an edit shows at the next den)
@@ -488,8 +511,35 @@ return function(mod)
     end,
   })
 
+  -- Kanto Gear's own look for the pad (its UI kit, vendored), made at its first use: with the Gear
+  -- installed and KANTO GEAR on, the pad is the Gear's battle view (its skin, light or dark, GEAR or
+  -- FULL GEAR) as the Gear itself would show the battle
+  local function gearLookOption(key)
+    if mod.options:get("kanto_gear") == false then return nil end
+    return gearOption(key)
+  end
+  if makeGearSkin then
+    local ok, gs = pcall(makeGearSkin, mod, { T = T, option = gearLookOption })
+    if ok and type(gs) == "table" then GearSkin = gs else mod.log:warn("the Gear look failed to build: %s", tostring(gs)) end
+  end
+  if GearSkin and makeGearRaidView then
+    local look = nil
+    if makeGearDmaxLook then
+      local okL, l = pcall(makeGearDmaxLook, mod)
+      if okL and type(l) == "table" then look = l else mod.log:warn("the Gear pad's Dynamax look failed to build: %s", tostring(l)) end
+    end
+    local ok, gv = pcall(makeGearRaidView, mod, { GS = GearSkin, T = T, Pad = Pad, Raid = Raid, Battle = Battle,
+      option = gearLookOption, look = look })
+    if ok and type(gv) == "table" then GearView = gv else mod.log:warn("the Gear view failed to build: %s", tostring(gv)) end
+  end
+  if GearView and GearLayout and makeGearRaidPad then
+    local ok, gp = pcall(makeGearRaidPad, mod, { GV = GearView, layout = GearLayout, option = gearOption,
+      on = padOnGearMain, raid = Raid })
+    if ok and type(gp) == "table" then GearPad = gp else mod.log:warn("the Gear pad failed to build: %s", tostring(gp)) end
+  end
+
   if makeScreen2 then
-    local ok, s2 = pcall(makeScreen2, mod, { Pad = Pad, raid = Raid, on = padWanted,
+    local ok, s2 = pcall(makeScreen2, mod, { Pad = Pad, raid = Raid, on = padWanted, gear = GearView,
       press = function(id, released) return Raid.secondPress(id, released) end })
     if ok and type(s2) == "table" then Screen2 = s2 else mod.log:warn("the second screen failed to build: %s", tostring(s2)) end
   end
@@ -559,7 +609,7 @@ return function(mod)
         -- (our Max Move pad in Kanto Gear's place while a Dynamax move is chosen: src/dmax_pad.lua)
         if makeDmaxPad then
           local okP, pad = pcall(makeDmaxPad, mod, { dmax = Dmax, ui = ui, Pad = Pad, battle = Battle, T = T,
-            gearOption = function(key) return gearOption(key) end, makeScreen2 = makeScreen2 })
+            gearOption = function(key) return gearOption(key) end, makeScreen2 = makeScreen2, gearLayout = GearLayout })
           if okP and type(pad) == "table" then
             DmaxPad = pad
             ui.padStep = function() return pad.step() end
@@ -567,12 +617,11 @@ return function(mod)
             mod.log:warn("dynamax: its move pad failed to build: %s", tostring(pad))
           end
         end
-        -- (Gear Link, mod ID gear_link, the Kanto Gear fork with the battleUi API, draws the Max Moves
-        -- and the DYNAMAX button in its own battle view instead: src/gear_battle.lua; the pad above is
-        -- then never wanted)
+        -- (a Kanto Gear with the battleUi API draws the Max Moves and the DYNAMAX button in its own
+        -- battle view instead: src/gear_battle.lua; the pad above is then never wanted)
         if makeGearBattle then
           local okG, gb = pcall(function()
-            local gear = mod.find and (mod:find("gear_link") or mod:find("kanto_gear"))
+            local gear = mod.find and mod:find("kanto_gear")
             local battleUi = gear and gear.exports and gear.exports.battleUi
             if type(battleUi) ~= "table" or battleUi.api ~= 1 then return nil end
             return makeGearBattle(mod, { api = battleUi, dmax = Dmax, ui = ui, T = T })
@@ -741,7 +790,7 @@ return function(mod)
     G.pop()
   end
 
-  local cloudWarned, ambientWarned = false, false
+  local cloudWarned, ambientWarned, gearPadWarned = false, false, false
   -- the raid over the whole window, after the engine's own HUD
   mod.hooks:wrap("render.hud", function(next, game, viewport)
     lastGame = game or lastGame
@@ -862,6 +911,11 @@ return function(mod)
   -- (the game kept in Kanto Gear's game rect while our Max Move pad holds the Gear's: src/dmax_pad.lua)
   mod.hooks:wrap("render.viewport", function(next, context)
     local available = next(context)
+    -- (a raid's pad in the Gear's look on the main window: the raid in the Gear's game rect)
+    if GearPad then
+      local ok, rect = pcall(GearPad.viewport, available, context)
+      if ok and rect then return rect end
+    end
     if DmaxPad then
       local ok, rect = pcall(DmaxPad.viewport, available, context)
       if ok and rect then return rect end
@@ -879,6 +933,13 @@ return function(mod)
   -- (and our pad drawn in the Gear's rect, over the window, once the game's rect is in place)
   mod.hooks:wrap("render.window", function(next, game, context)
     local r = next(game, context)
+    if GearPad then
+      local ok, err = pcall(GearPad.drawWindow)
+      if not ok and not gearPadWarned then
+        gearPadWarned = true
+        mod.log:warn("the Gear pad failed to draw: %s", tostring(err))
+      end
+    end
     if DmaxPad then
       local ok, err = pcall(DmaxPad.drawWindow)
       if not ok and not cloudWarned then
@@ -890,6 +951,10 @@ return function(mod)
   end)
 
   mod.hooks:wrap("input.pointer", function(next, game, ev)
+    if GearPad and Raid.active() and not Raid.summaryUp() then
+      local okG, tookG = pcall(GearPad.pointer, ev)
+      if okG and tookG then return true end
+    end
     if Raid.active() and not Raid.summaryUp() and type(ev) == "table" and Raid.pointer(ev) then return true end
     -- (the DYNAMAX button in the game's own battle)
     if DmaxPad and not Raid.active() then
@@ -914,9 +979,8 @@ return function(mod)
   -- screen, its touches), through its public third-party modules API - a module whose shown()
   -- is true makes it step aside (kanto_gear runtime/modules.lua anyShown). The module is never
   -- available, so it has no tile in the Silph Store; nothing of the Gear's own code is touched.
-  -- Gear Link (mod ID gear_link) has the same modules API as Kanto Gear.
   do
-    local gear = mod.find and (mod:find("gear_link") or mod:find("kanto_gear"))
+    local gear = mod.find and mod:find("kanto_gear")
     local modules = gear and gear.exports and gear.exports.modules
     if modules and modules.api == 1 and type(modules.register) == "function" then
       local okReg, registered, why = pcall(modules.register, {
@@ -993,6 +1057,6 @@ return function(mod)
     moveInfo = function(v) moveInfoForced = v end,
     gearOptions = function(t) gearForced = t end, padWanted = function() return padWanted() end,
     dmax = Dmax, dmaxUi = DmaxUi, dmaxPad = function() return DmaxPad end, dmaxMode = function(v) dmaxForced = v end, band = BAND,
-    battleWeather = function() return BattleWeather end }
+    battleWeather = function() return BattleWeather end, gearSkin = function() return GearSkin end, gearView = function() return GearView end, gearPad = function() return GearPad end }
   mod.log:info("Galar Rising ready (%d bosses)", #(Bosses.ORDER or {}))
 end

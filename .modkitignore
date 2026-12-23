@@ -88,3 +88,6 @@ tests/drivers/cry_probe.lua
 tests/ultra_ride_test.lua
 tests/drivers/ultra_ride_probe.lua
 tests/drivers/ultra_worlds_probe.lua
+tests/drivers/gear_skin_probe.lua
+tests/drivers/gear_raid_probe.lua
+tests/drivers/no_companion.lua

@@ -1681,6 +1681,7 @@ return function(mod, deps)
           -- (the Max form's name and type, the base move's PP)
           local shown = maxForms and b.maxMoves and b.maxMoves[i] or mv
           row.name, row.typeName, row.pp, row.maxPp = shown.name, shown.typeName, mv.pp, mv.maxPp
+          row.power, row.accuracy = shown.power, (not shown.isMax and not shown.isGmax) and shown.accuracy or nil
           row.max = maxForms or nil
           -- (barred: Torment's last move, a disabled one, a status move under Taunt, an imprisoned one)
           local why = not maxForms and r.sim and r.sim.barredWhy and r.sim:barredWhy(b, mv)
@@ -1689,7 +1690,7 @@ return function(mod, deps)
           local show = deps.moveInfo and deps.moveInfo() or "basic"
           if show ~= "off" and not shown.status and r.adapter and r.boss then
             local m = r.adapter.effectiveness(shown.type, r.boss)
-            row.eff = effOf(m)
+            row.eff, row.mult = effOf(m), m
             if row.eff and show == "full" then row.effWord = multWord(m) end
           end
         else
@@ -3852,6 +3853,9 @@ return function(mod, deps)
       if id == "left" then Rd.catchBall(-1)
       elseif id == "right" then Rd.catchBall(1)
       elseif id == "use" then Rd.pickBall()
+      elseif id:match("^ball%d+$") and r.cmd.balls[tonumber(id:sub(5))] then
+        r.cmd.ball = tonumber(id:sub(5))
+        Rd.pickBall()
       elseif id == "back" then Rd.catchBack() end
     end
   end

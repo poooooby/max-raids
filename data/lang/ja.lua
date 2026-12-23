@@ -613,4 +613,6 @@ return {
   ["The foe's Aurora Veil\nwore off!"] = "あいての オーロラベールが\nきれた！",
   ["DYNAMAX"] = "ダイマックス",
   ["battle|Gravity intensified!"] = "じゅうりょくが つよくなった！",
+  ["Pokémon"] = "ポケモン",
+  ["PP"] = "PP",
 }

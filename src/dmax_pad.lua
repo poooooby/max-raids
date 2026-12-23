@@ -9,7 +9,7 @@
 -- over. Where: the Gear's second screen (its DISPLAY MODE separate, a display there: pushed as the
 -- raids' pad is, src/screen2.lua), else the room the game's picture leaves in the window. A tap is
 -- the battle's own button press (src/dmax_ui.lua U.press): the cursor and the pad never disagree.
--- A Gear with the battleUi API (the Gear Link build) needs none of this: it draws the Max Moves and
+-- A Gear with the battleUi API needs none of this: it draws the Max Moves and
 -- the DYNAMAX button in its own view (src/gear_battle.lua), and the pad is never wanted there.
 --   P = dmaxPad(mod, { dmax, ui, Pad, battle, T, gearOption = function(key), makeScreen2 })
 --   P.wanted() ; P.step(now) (the update step) ; P.drawMain(viewport) (render.hud) ; P.pointer(ev)
@@ -229,52 +229,18 @@ return function(mod, deps)
   P.rect = rect
   local split = { game = { x = 0, y = 0, w = 0, h = 0 }, gear = { x = 0, y = 0, w = 0, h = 0 }, on = false }
   P.split = split
-  local function share(size, fallback)
-    local n = tonumber(size)
-    return max(20, min(80, n or fallback)) / 100
-  end
   -- the Gear's combined layout over a w x h window at (bx, by): into `split`; false for none
   -- (COMBINED: the Gear's own options; PHONE / BROWSER, or SEPARATE SCREENS with no second display
   -- there - the Gear's screen somewhere we cannot draw: the same split with its defaults, LAYOUT
   -- auto; FULLSCREEN SWAP: none, the pad takes the whole screen as the Gear's swap does)
+  local layout = deps.gearLayout
   function P.layoutFor(bx, by, width, height)
     split.on = false
     local dm = gearOption("display_mode")
     local combined = dm == "combined"
     if not (combined or dm == "phone" or (dm == "separate" and where() == "main")) then return false end
-    local mode = combined and gearOption("combined_layout") or "auto"
-    if mode == "auto" then mode = width >= height and "side" or "stacked" elseif mode == "large" then mode = "overlay" end
-    local safe = combined and max(0, min(50, tonumber(gearOption("bottom_safe_area")) or 0)) or 0
-    height = max(1, height - floor(height * safe / 100))
-    local gap = max(2, floor(min(width, height) * 0.01))
-    local size = combined and gearOption("secondary_size") or nil
-    local g, r = split.game, split.gear
-    if mode == "stacked" then
-      local gh = floor((height - gap) * share(size, 36))
-      g.x, g.y, g.w, g.h = 0, 0, width, height - gh - gap
-      r.x, r.y, r.w, r.h = 0, g.h + gap, width, gh
-    elseif mode == "side" then
-      local gw = floor((width - gap) * share(size, 34))
-      g.x, g.y, g.w, g.h = 0, 0, width - gw - gap, height
-      r.x, r.y, r.w, r.h = g.w + gap, 0, gw, height
-    elseif mode == "overlay" then
-      local gh = floor(height * share(size, 42))
-      local gw = min(floor(width * (tonumber(size) and share(size, 42) or 0.38)), floor(gh * 160 / 144))
-      local corner = gearOption("overlay_corner")
-      local left = corner == "top_left" or corner == "bottom_left"
-      local top = corner == "top_left" or corner == "top_right"
-      g.x, g.y, g.w, g.h = 0, 0, width, height
-      r.x, r.y, r.w, r.h = left and gap or width - gw - gap, top and gap or height - gh - gap, gw, gh
-    else
-      return false
-    end
-    -- (PRIMARY VIEW on the Gear: the two swapped, as the Gear swaps them)
-    if combined and gearOption("combined_primary") == "gear" and mode ~= "overlay" then
-      g.x, g.y, g.w, g.h, r.x, r.y, r.w, r.h = r.x, r.y, r.w, r.h, g.x, g.y, g.w, g.h
-    end
-    g.x, g.y, r.x, r.y = g.x + bx, g.y + by, r.x + bx, r.y + by
-    split.on = true
-    return true
+    split.on = layout ~= nil and layout(split, combined, bx, by, width, height) or false
+    return split.on
   end
   -- the game's place while the pad holds the Gear's (main.lua's render.viewport wrap): its rect, or
   -- nil to leave the window's as it is

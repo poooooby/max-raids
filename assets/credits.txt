@@ -73,3 +73,12 @@ SIL Open Font License, Version 1.1; the full licence is assets/fonts/rubik/OFL.t
 ---------------------------------------------
 Ultra Space's Ultra Beast worlds' backdrops (assets/ultra/worlds/): made by Wooble with Midjourney,
 baked for the battle by tools/ultra_backdrops.py.
+
+---------------------------------------------
+The raid's battle pad in Kanto Gear's look (src/gear_skin.lua, src/gear_raid_view.lua): Kanto Gear's
+UI kit (vendor/kanto_gear/: its HGSS and C-Gear skins, pages and image fonts), copied unchanged from
+Kanto Gear by AverageConsumer and poooooby under the MIT License (vendor/kanto_gear/LICENSE.txt).
+Its pixel fonts keep their own licences: BobsGame nD by Robert Matthew Pelloni (WTFPL 2) and
+scientifica by Akshay Oppiliappan (SIL Open Font License 1.1); the notices are in
+vendor/kanto_gear/ui/fonts/. Kanto Gear's Japanese and Korean fallback fonts are not included: words
+those image fonts lack are drawn in the game's own Plain Pixel.
