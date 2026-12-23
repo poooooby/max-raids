@@ -139,6 +139,7 @@ return function(mod)
   local makeUltraModel = loadSibling(mod, "src/ultra_model.lua")
   local makeUltraUI = loadSibling(mod, "src/ultra_ui.lua")
   local makeUltraScreen = loadSibling(mod, "src/ultra_screen.lua")
+  local makeDenLobby = loadSibling(mod, "src/den_lobby.lua")
   local makeUltraWorld = loadSibling(mod, "src/ultra_world.lua")
   local makeUltraWorlds = loadSibling(mod, "src/ultra_worlds.lua")
   local UltraBackdrops = loadSibling(mod, "data/ultra_backdrops.lua")
@@ -472,7 +473,7 @@ return function(mod)
 
   Raid = makeRaid(mod, { T = T, cjk = cjk, Ride = UltraRide, Ultra = UltraData, UltraUI = UltraUI,
     UltraWorld = UltraWorld, ultraBattle = startUltraBattle,
-    makeUltraScreen = makeUltraScreen, N = N, Bosses = Bosses, Sprites = Sprites, Scene = Scene, Pad = Pad, HD = HD, Phases = Phases,
+    makeUltraScreen = makeUltraScreen, makeDenLobby = makeDenLobby, N = N, Bosses = Bosses, Sprites = Sprites, Scene = Scene, Pad = Pad, HD = HD, Phases = Phases,
     BattlerHud = BattlerHud, Battle = Battle, Sim = type(Sim) == "table" and Sim or nil, Gmax = Gmax, TeamMoves = TeamMoves,
     Rewards = Rewards, Fx = makeFx and makeFx({ Scene = Scene, Sheets = PixelFx,
       read = function(path) return mod:read(path) end }) or nil, MoveFx = MoveFx, Sounds = Sounds,

@@ -665,7 +665,7 @@ return function(mod, deps)
 
   -- the den screen (src/den_screen.lua): the four slots, PARTY / PC, START / EXIT
   local Den = deps.makeDen and deps.makeDen(mod, { Rd = Rd, Bosses = Bosses, Battle = Battle, Pick = deps.Pick, Pad = Pad, T = T, cjk = deps.cjk,
-    UI = deps.UltraUI, makeUltraScreen = deps.makeUltraScreen }) or nil
+    UI = deps.UltraUI, makeUltraScreen = deps.makeUltraScreen, makeDenLobby = deps.makeDenLobby }) or nil
   Rd.Den = Den
 
   -- the den screen takes no presses for this long after it opens

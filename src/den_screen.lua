@@ -61,6 +61,7 @@ return function(mod, deps)
   -- red panel carried on from its edge above and below, the pale one beside it
   function Den.ground(G, w, h, top, bh, r)
     if r and r.ultra and Den.ultraScreen then return Den.ultraScreen.ground(G, w, h, r.t, r.ultra) end
+    if r and not r.ultra and Den.lobby then return Den.lobby.ground(G, w, h, r) end
     local L = Den.LOOK
     G.setColor(L.PALE_TOP)
     G.rectangle("fill", 0, 0, w, top)
@@ -210,15 +211,17 @@ return function(mod, deps)
   -- ------- the pad
   -- the cursor: 1..4 the slots (1 2 / 3 4), 5 START, 6 EXIT, 7 the Dynamax Crystal (over START, while
   -- the bag holds one or one is in use)
-  local UP = { 1, 2, 1, 2, 3, 5, 3 }
-  local DOWN = { 3, 4, 5, 5, 6, 6, 5 }
-  local SIDE = { 2, 1, 4, 3, 5, 6, 7 }
+  -- (START and EXIT side by side under the slots: up from START to slot 3, from EXIT to slot 4)
+  local UP = { 1, 2, 1, 2, 3, 4, 3 }
+  local DOWN = { 3, 4, 5, 6, 5, 6, 5 }
+  local SIDE = { 2, 1, 4, 3, 6, 5, 7 }
   local function crystalShown(r)
     if r.ultra then return false end
     return r.legend or (Rd.crystals and Rd.crystals() > 0)
   end
   -- (cursor 7: the crystal at a den, the rider at an Ultra Wormhole)
   local function sevenShown(r) return r.ultra ~= nil or crystalShown(r) end
+  Den.crystalShown = crystalShown
   local function seven(r)
     if r.ultra then return Rd.switchRider() end
     return Den.crystal(r)
@@ -283,11 +286,10 @@ return function(mod, deps)
     local crystal = sevenShown(r)
     -- (the crystal's pill gone from under the cursor: START)
     if c == 7 and not crystal then c = 5; r.cursor = 5 end
-    if pressed("up") then r.cursor = ((c == 5 or (c == 6 and r.ultra)) and crystal) and 7 or UP[c]
+    if pressed("up") then r.cursor = ((c == 5 or c == 6) and crystal) and 7 or UP[c]
     elseif pressed("down") then r.cursor = ((c == 3 or c == 4) and crystal) and 7 or DOWN[c]
     elseif pressed("left") or pressed("right") then
       if c == 7 and r.ultra then seven(r)
-      elseif r.ultra and (c == 5 or c == 6) then r.cursor = c == 5 and 6 or 5   -- (side by side there)
       else r.cursor = SIDE[c] end
     elseif pressed("a") then
       if c <= 4 then Den.openMenu(r, c)
@@ -382,7 +384,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     else G.draw(e.image, cx, cy, 0, k, k, (e.w or 32) / 2, (e.h or 32) / 2) end
   end
 
-  Den.drawIcon, Den.canFight = drawIcon, canFight
+  Den.drawIcon, Den.canFight, Den.silhouette, Den.filled = drawIcon, canFight, silhouette, filled
 
   -- the buttons' colours (the battle pad's textured face takes one as its tint and its rim)
   Den.ACCENT = {
@@ -455,6 +457,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     end
     return typeIcons[key] or nil
   end
+
+  Den.typeIcon = typeIcon
 
   -- a type's badge: its icon, the name on a dark slanted plate behind it
   local function typeBadge(G, x, y, u, typeName)
@@ -716,6 +720,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   function Den.draw(G, w, h, r)
     -- (an Ultra Wormhole's screen is its own: src/ultra_screen.lua)
     if r.ultra and Den.ultraScreen then return Den.ultraScreen.draw(G, w, h, r) end
+    -- (a den's lobby: src/den_lobby.lua; the drawing below stands in when it could not be built)
+    if not r.ultra and Den.lobby then return Den.lobby.draw(G, w, h, r) end
     local u = h / 360
     panels(G, w, h, r.t, lookOf(r))
     -- the Dynamax Crystal's pill (how many the bag holds; "Put it away" while one is in use)
@@ -759,6 +765,13 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     crystalPill(h - 148 * u, r.cursor == 7 and not menus)
     drawMenu(G, w, h, u, r)
     drawParty(G, w, h, u, r)
+  end
+
+  -- a den's lobby (its drawing; the cursor, presses and taps stay these)
+  if deps.makeDenLobby and deps.UI then
+    local ok, dl = pcall(deps.makeDenLobby, mod, { Rd = Rd, Den = Den, UI = deps.UI, T = T, Bosses = Bosses, Battle = Battle })
+    if ok and type(dl) == "table" then Den.lobby = dl
+    elseif mod.log then mod.log:warn("the den's lobby failed to build (%s); the plain den screen stands in", tostring(dl)) end
   end
 
   -- an Ultra Wormhole's screen (its drawing; the cursor, presses and taps stay these)
