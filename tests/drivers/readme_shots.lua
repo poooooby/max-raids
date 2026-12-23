@@ -10,6 +10,7 @@ local GYMS = { "RUSTBORO_CITY_GYM", "PEWTER_CITY_GYM" }
 
 local function body(game, log)
   local U = require("tests.drivers.util")
+  require("mods.max_raids.tests.drivers.no_companion")()
   local dir = os.getenv("SHOT_DIR") or "/tmp/max_raids"
   local function shot(name) log("shot", name, U.shot(game, dir .. "/" .. name .. ".png") and "ok" or "MISSING") end
   local function waitFor(pred, limit)

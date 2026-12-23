@@ -9,6 +9,7 @@
 
 local function body(game, log)
   local U = require("tests.drivers.util")
+  require("mods.max_raids.tests.drivers.no_companion")()
   local dir = os.getenv("SHOT_DIR") or "/tmp/max_raids"
   local function waitFor(pred, limit)
     for _ = 1, limit or 600 do
@@ -327,6 +328,14 @@ local function body(game, log)
   end
   -- Run on the pad: a touch (PROBE_TOUCH=1) or a click; it asks, and Yes blows the party out
   local w = X._test.pad.where.flee
+  do
+    -- (where the pad is: the second screen - a display or the desktop companion - or Kanto Gear's
+    -- look in its rect on the main window leave the main screen's pills undrawn)
+    local S2 = X._test.screen2
+    local GP = X._test.gearPad and X._test.gearPad()
+    log(("  the pad: second screen %s, the Gear's look on the main window %s"):format(
+      tostring(S2 and S2.state and S2.state.on), tostring(GP and GP.rect and GP.rect.on)))
+  end
   if check(w and w.w, "the pad's Run is placed") then
     local x, y = w.x + w.w / 2, w.y + w.h / 2
     if os.getenv("PROBE_TOUCH") == "1" then

@@ -6,12 +6,13 @@
 --   chosen; the next turn, Dynamaxed, it is up at once (v02); Back gives it back.
 --   SEPARATE SCREENS (a second display stood in for): the pad pushed there (v03 a frame), a tap on
 --   it picks the move.
---   With a Gear that has the battleUi API installed (the Gear Link build) the pad is never wanted:
+--   With a Gear that has the battleUi API installed the pad is never wanted:
 --   R picks Dynamax, the Gear's cards are the Max Moves, its button puts it back (v00), and the run
 --   ends there.
 --   SHOT_DIR=<dir> POKEPORT_GAME=emerald POKEPORT_VERSION=emerald \
 --   POKEPORT_DRIVER=mods/max_raids/tests/drivers/gear_view_probe.lua love .
 local U = require("tests.drivers.util")
+require("mods.max_raids.tests.drivers.no_companion")()
 
 -- a point of the game's UI (240 x 160) on the screen: where the Dynamax UI saw it go (WoobleView's
 -- uiMap), else the engine's fit
@@ -122,7 +123,7 @@ local function body(game, log)
   end
   sturdy()
 
-  -- A Gear with the battleUi API (the Gear Link build; src/gear_battle.lua): it draws the DYNAMAX
+  -- A Gear with the battleUi API (src/gear_battle.lua): it draws the DYNAMAX
   -- button and the Max Moves in its own view, so the pad never comes. R still picks Dynamax.
   if Tt.dmaxUi.gearHost ~= nil then
     local gear = game.mods.exports.kanto_gear
@@ -137,7 +138,7 @@ local function body(game, log)
     check(card ~= nil and card.name ~= nil and (card.power or 0) > 0,
       "GEAR LINK: the Gear's first card is a Max Move (" .. tostring(card and card.name) .. ")")
     check(Tt.dmaxUi.toggleDynamax() and not Tt.dmaxUi.dynamaxPicked(), "GEAR LINK: the Gear's button puts it back")
-    shot("v00_gear_link")
+    shot("v00_gear_api")
     Tt.gearOptions(nil)
     Battle.abort("run")
     waitFor(function() return not Battle.isActive() end, 600)

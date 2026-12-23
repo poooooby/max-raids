@@ -7,6 +7,7 @@
 
 local function body(game, log)
   local U = require("tests.drivers.util")
+  require("mods.max_raids.tests.drivers.no_companion")()
   local fails = 0
   local function check(ok, what) if not ok then fails = fails + 1 end; log((ok and "ok   " or "FAIL ") .. what) end
   local function waitFor(pred, limit)

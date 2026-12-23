@@ -5,6 +5,8 @@ README.md
 .gitignore
 tests/dens_test.lua
 tests/pad_hide_test.lua
+tests/ultra_model_test.lua
+tests/drivers/ultra_portal_probe.lua
 tests/gear_battle_test.lua
 tests/drivers/after_probe.lua
 tests/drivers/awaken_probe.lua
@@ -27,6 +29,8 @@ tests/drivers/showcase.lua
 tests/raid_sim_test.lua
 tools/raid_pack.py
 tools/pixelfx_pack.py
+tools/ultra_pack.py
+tools/ultra_backdrops.py
 .modkitignore
 .claude/skills/lua-developer/SKILL.md
 tests/drivers/battle_size_probe.lua
@@ -52,6 +56,13 @@ assets/gdenintro.gif
 assets/gdenui.png
 assets/gdenatflow.gif
 assets/grewards.png
+assets/gdmaxintro.png
+assets/gdmaxgym.png
+assets/gdenlobby.jpg
+assets/gultrahole.png
+assets/gultrascreen.jpg
+assets/gultraride.jpg
+assets/gultrabattle.jpg
 tests/drivers/woh_probe.lua
 tests/drivers/profile_probe.lua
 tests/lib/AppleCake/AppleCake.lua
@@ -81,3 +92,10 @@ tests/drivers/dmax_probe.lua
 tests/drivers/gear_view_probe.lua
 tests/drivers/readme_shots.lua
 tests/drivers/cry_probe.lua
+tests/ultra_ride_test.lua
+tests/drivers/ultra_ride_probe.lua
+tests/drivers/ultra_worlds_probe.lua
+tests/drivers/gear_skin_probe.lua
+tests/drivers/gear_raid_probe.lua
+tests/drivers/no_companion.lua
+tests/drivers/field_render_probe.lua

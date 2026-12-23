@@ -133,6 +133,17 @@ return function(mod)
   local makeDen = loadSibling(mod, "src/den_screen.lua")
   local makePick = loadSibling(mod, "src/pc_pick.lua")
   local makeDyna = loadSibling(mod, "src/dyna.lua")
+  local UltraData = loadSibling(mod, "data/ultra_ride.lua")
+  local makeUltraRide = loadSibling(mod, "src/ultra_ride.lua")
+  local makeUltraSim = loadSibling(mod, "src/ultra_ride_sim.lua")
+  local makeUltraModel = loadSibling(mod, "src/ultra_model.lua")
+  local makeUltraUI = loadSibling(mod, "src/ultra_ui.lua")
+  local makeUltraScreen = loadSibling(mod, "src/ultra_screen.lua")
+  local makeDenLobby = loadSibling(mod, "src/den_lobby.lua")
+  local makeUltraWorld = loadSibling(mod, "src/ultra_world.lua")
+  local makeUltraWorlds = loadSibling(mod, "src/ultra_worlds.lua")
+  local UltraBackdrops = loadSibling(mod, "data/ultra_backdrops.lua")
+  local makeUltraAmbient = loadSibling(mod, "src/ultra_ambient.lua")
   local makeApi = loadSibling(mod, "src/raid_api.lua")
   local makeAchievements = loadSibling(mod, "src/achievements.lua")
   local AchievementData = loadSibling(mod, "data/raid_achievements.lua")
@@ -142,6 +153,11 @@ return function(mod)
   local makeDmaxUi = loadSibling(mod, "src/dmax_ui.lua")
   local makeDmaxPad = loadSibling(mod, "src/dmax_pad.lua")
   local makeGearBattle = loadSibling(mod, "src/gear_battle.lua")
+  local makeGearSkin = loadSibling(mod, "src/gear_skin.lua")
+  local makeGearRaidView = loadSibling(mod, "src/gear_raid_view.lua")
+  local makeGearDmaxLook = loadSibling(mod, "src/gear_dmax_look.lua")
+  local makeGearRaidPad = loadSibling(mod, "src/gear_raid_pad.lua")
+  local makeGearLayout = loadSibling(mod, "src/gear_layout.lua")
   local makeBattleWeather = loadSibling(mod, "src/battle_weather.lua")
   if not (N and Bosses and Sprites and makeScene and makePad and makeRaid) then
     mod.log:error("Galar Rising is missing files; it stays off -- reinstall the mod")
@@ -275,6 +291,16 @@ return function(mod)
   local function padOnSecond()
     return padWanted() and Screen2 ~= nil and Screen2.detected()
   end
+  -- Kanto Gear's look for the raid's pad (made below): on the second screen with it, or on the main
+  -- window in the Gear's split when the Gear's screen has no display of its own
+  local GearSkin, GearView, GearPad = nil, nil, nil
+  local function padOnGearMain()
+    if padOnSecond() then return false end
+    if mod.options:get("kanto_gear") == false or gearOption("display_mode") == nil then return false end
+    return GearView ~= nil and GearView.ready() ~= nil
+  end
+  -- (the Gear's combined split of the window, shared by the raid's pad and the Max Move pad)
+  local GearLayout = makeGearLayout and makeGearLayout(function(key) return gearOption(key) end) or nil
 
   -- ------- the layer over the field (the engine's Gen 3 UI stack): it pauses the field, takes the
   -- pad and keyboard, and is updated outside the draw (where the den renders); it paints black in
@@ -302,6 +328,13 @@ return function(mod)
       local ok, err = pcall(Screen2.update)
       if not ok then mod.log:warn("second screen failed: %s", tostring(err)) end
     end
+    -- (the Gear's look made in START's black, ahead of the pad's first frame)
+    if GearSkin and not GearSkin.made() and Raid and Raid.current then
+      local r = Raid.current()
+      if r and r.starting and GearSkin.theme() then pcall(GearSkin.skin) end
+    end
+    -- (the Gear's look on the main window: its frame, drawn here too)
+    if GearPad then pcall(GearPad.update) end
   end
   function Layer.draw()
     local G = love and love.graphics
@@ -325,7 +358,122 @@ return function(mod)
     end
   end
 
-  Raid = makeRaid(mod, { T = T, cjk = cjk, N = N, Bosses = Bosses, Sprites = Sprites, Scene = Scene, Pad = Pad, HD = HD, Phases = Phases,
+  -- Ultra Space's warp ride (src/ultra_ride.lua): made at an Ultra Wormhole's ENTER, its riders'
+  -- models read then (data/ultra_models.lua)
+  local UltraRide, UltraUI = nil, nil
+  if makeUltraUI then
+    local ok, ui = pcall(makeUltraUI, mod, { T = T, cjk = cjk })
+    if ok and type(ui) == "table" then UltraUI = ui else mod.log:warn("Ultra Space's look failed to build: %s", tostring(ui)) end
+  end
+  if makeUltraRide and makeUltraSim and makeUltraModel and UltraData then
+    local ok, ride = pcall(makeUltraRide, mod, { Render3d = makeRender3d, makeSim = makeUltraSim, makeUM = makeUltraModel,
+      U = UltraData, T = T, UI = UltraUI,
+      loadData = function(path) return loadSibling(mod, path) end,
+      image = function(path)
+        local bytes = mod:read(path)
+        if not bytes then return nil end
+        local okI, img = pcall(function()
+          return love.graphics.newImage(love.image.newImageData(love.filesystem.newFileData(bytes, path:match("[^/]+$"))))
+        end)
+        return okI and img or nil
+      end,
+      font = function(px) return Raid and Raid.font and Raid.font(px) end,
+      se = function(name) if Raid then Raid.se(name) end end })
+    if ok and type(ride) == "table" then UltraRide = ride else mod.log:warn("the warp ride failed to build: %s", tostring(ride)) end
+  end
+
+  -- ------- Ultra Space's battle: the game's own wild battle, one on one, on our world's terrain
+  -- sheet (src/ultra_world.lua) - an Ultra Beast's world painted (src/ultra_worlds.lua), else the
+  -- wormhole's colour - the battle's terrain key is ours while it runs (BattleBg.sheetKey wrapped
+  -- once) -, the wormhole spent when it ends; an Ultra Beast's world moving over it
+  -- (src/ultra_ambient.lua, drawn from render.hud)
+  local UltraWorld = nil
+  if makeUltraWorld then
+    local worlds = nil
+    if makeUltraWorlds then
+      local okP, ww = pcall(makeUltraWorlds, type(UltraBackdrops) == "table" and UltraBackdrops or nil)
+      if okP and type(ww) == "table" then worlds = ww else mod.log:warn("Ultra Space's painted worlds failed to build: %s", tostring(ww)) end
+    end
+    local ok, w = pcall(makeUltraWorld, mod, { worlds = worlds })
+    if ok and type(w) == "table" then UltraWorld = w else mod.log:warn("Ultra Space's battle world failed to build: %s", tostring(w)) end
+  end
+  local ultraKey, ultraWorldId = nil, nil
+  local UltraAmbient = nil
+  local sheetKeyWrapped = false
+  local function wrapSheetKey()
+    if sheetKeyWrapped then return true end
+    local okB, BattleBg = pcall(require, "src.core.game3.battle.bg")
+    if not (okB and type(BattleBg) == "table" and type(BattleBg.sheetKey) == "function") then return false end
+    local sheetKey = BattleBg.sheetKey
+    BattleBg.sheetKey = function(...)
+      if ultraKey then return ultraKey end
+      return sheetKey(...)
+    end
+    sheetKeyWrapped = true
+    return true
+  end
+  -- (WoobleView's 3D battle scene builds the map round the player; given our world under the
+  -- sheet's key - its registerBattleWorld, features.battleWorld - it draws ours there instead)
+  local worldGiven = {}
+  -- (a painted world let go: given again with its new pictures when it comes back)
+  if UltraWorld then UltraWorld.onDrop = function(key) worldGiven[key] = nil end end
+  local function giveWoobleView(key, color, world)
+    if worldGiven[key] then return end
+    local okW, wv = pcall(mod.find, mod, "gen3-hd-sprites")
+    local ex = okW and type(wv) == "table" and type(wv.exports) == "table" and wv.exports or nil
+    if not (ex and type(ex.features) == "table" and ex.features.battleWorld and type(ex.registerBattleWorld) == "function") then return end
+    local spec = UltraWorld.worldSpec and UltraWorld.worldSpec(color, world)
+    if not spec then return end
+    local ok, res, why = pcall(ex.registerBattleWorld, key, spec)
+    if ok and res then worldGiven[key] = true
+    else mod.log:warn("Ultra Space: WoobleView did not take the battle's world (%s); its own scene shows", tostring(ok and why or res)) end
+  end
+  -- the sheet of a hole's world (an Ultra Beast's, else its colour's) put in the battle's terrains
+  -- under its key; false when it could not be
+  local function ultraTerrain(color, world)
+    local sheet = UltraWorld and UltraWorld.prep(color, world)
+    local okC, Chrome = pcall(require, "src.ui.game3.battle_chrome")
+    if not (sheet and okC and type(Chrome) == "table" and type(Chrome._terrains) == "table" and wrapSheetKey()) then return false end
+    local key = UltraWorld.key(color, world)
+    rawset(Chrome._terrains, key, sheet)
+    if type(Chrome._terrainMissing) == "table" then Chrome._terrainMissing[key] = nil end
+    -- (the intro's entry background under the same key: BattleChrome.entry reads its cache first)
+    if type(Chrome._entries) ~= "table" then Chrome._entries = {} end
+    Chrome._entries[key] = sheet.entry or false
+    giveWoobleView(key, color, world)
+    return key
+  end
+  -- foe: the battle's wild Pokemon ({ species, level, personality, otId, otSecretId, ivs });
+  -- info: { color, world, den, legendary }. True once the battle has begun
+  local function startUltraBattle(foe, info)
+    local okB, Bridge = pcall(require, "src.core.game3.battle_bridge")
+    if not (okB and Bridge and Bridge.startWild and lastGame) then return false, "no battle" end
+    ultraKey = ultraTerrain(info.color, info.world) or nil
+    -- (the world moving over it: an Ultra Beast's painted world - a fallback sheet has none)
+    local sheet = ultraKey and UltraWorld.sheets()[UltraWorld.painted(info.world) and info.world or ""]
+    ultraWorldId = sheet and sheet.world or nil
+    local den = info.den
+    local ok, res, why = pcall(Bridge.startWild, nil, lastGame, foe, {
+      -- (straight from the world's white card: no field transition, so our own fade at the end)
+      fade = false,
+      legendary = info.legendary or nil,
+      done = function(result)
+        ultraKey, ultraWorldId = nil, nil
+        if den and Dens and Dens.finish then pcall(Dens.finish, den) end
+        local okF, Fade = pcall(require, "src.ui.game3.fade")
+        if okF and Fade and Fade.begin and Fade.MODE then pcall(Fade.begin, Fade.MODE.FROM_BLACK, 1) end
+      end,
+    })
+    if not (ok and res) then
+      ultraKey, ultraWorldId = nil, nil
+      return false, tostring(ok and why or res)
+    end
+    return true
+  end
+
+  Raid = makeRaid(mod, { T = T, cjk = cjk, Ride = UltraRide, Ultra = UltraData, UltraUI = UltraUI,
+    UltraWorld = UltraWorld, ultraBattle = startUltraBattle,
+    makeUltraScreen = makeUltraScreen, makeDenLobby = makeDenLobby, N = N, Bosses = Bosses, Sprites = Sprites, Scene = Scene, Pad = Pad, HD = HD, Phases = Phases,
     BattlerHud = BattlerHud, Battle = Battle, Sim = type(Sim) == "table" and Sim or nil, Gmax = Gmax, TeamMoves = TeamMoves,
     Rewards = Rewards, Fx = makeFx and makeFx({ Scene = Scene, Sheets = PixelFx,
       read = function(path) return mod:read(path) end }) or nil, MoveFx = MoveFx, Sounds = Sounds,
@@ -348,7 +496,8 @@ return function(mod)
     -- (a raid's start and its end: told to the mod whose raid it was, and as events for any mod)
     onRaidStart = function(info, ext) if Api then Api.started(info, ext) end end,
     onRaidEnd = function(info, ext) if Api then Api.ended(info, ext) end end,
-    padOnSecond = padOnSecond,
+    -- (the raid's own pad stands aside for the Gear's look on the main window as for the second screen)
+    padOnSecond = function() return padOnSecond() or padOnGearMain() end,
     moveInfo = function() return moveInfoForced or mod.options:get("move_info") end,
     onOpen = function()
       -- (CUSTOM's file read again, so an edit shows at the next den)
@@ -363,8 +512,35 @@ return function(mod)
     end,
   })
 
+  -- Kanto Gear's own look for the pad (its UI kit, vendored), made at its first use: with the Gear
+  -- installed and KANTO GEAR on, the pad is the Gear's battle view (its skin, light or dark, GEAR or
+  -- FULL GEAR) as the Gear itself would show the battle
+  local function gearLookOption(key)
+    if mod.options:get("kanto_gear") == false then return nil end
+    return gearOption(key)
+  end
+  if makeGearSkin then
+    local ok, gs = pcall(makeGearSkin, mod, { T = T, option = gearLookOption })
+    if ok and type(gs) == "table" then GearSkin = gs else mod.log:warn("the Gear look failed to build: %s", tostring(gs)) end
+  end
+  if GearSkin and makeGearRaidView then
+    local look = nil
+    if makeGearDmaxLook then
+      local okL, l = pcall(makeGearDmaxLook, mod)
+      if okL and type(l) == "table" then look = l else mod.log:warn("the Gear pad's Dynamax look failed to build: %s", tostring(l)) end
+    end
+    local ok, gv = pcall(makeGearRaidView, mod, { GS = GearSkin, T = T, Pad = Pad, Raid = Raid, Battle = Battle,
+      option = gearLookOption, look = look })
+    if ok and type(gv) == "table" then GearView = gv else mod.log:warn("the Gear view failed to build: %s", tostring(gv)) end
+  end
+  if GearView and GearLayout and makeGearRaidPad then
+    local ok, gp = pcall(makeGearRaidPad, mod, { GV = GearView, layout = GearLayout, option = gearOption,
+      on = padOnGearMain, raid = Raid })
+    if ok and type(gp) == "table" then GearPad = gp else mod.log:warn("the Gear pad failed to build: %s", tostring(gp)) end
+  end
+
   if makeScreen2 then
-    local ok, s2 = pcall(makeScreen2, mod, { Pad = Pad, raid = Raid, on = padWanted,
+    local ok, s2 = pcall(makeScreen2, mod, { Pad = Pad, raid = Raid, on = padWanted, gear = GearView,
       press = function(id, released) return Raid.secondPress(id, released) end })
     if ok and type(s2) == "table" then Screen2 = s2 else mod.log:warn("the second screen failed to build: %s", tostring(s2)) end
   end
@@ -383,10 +559,13 @@ return function(mod)
       return modOption("national_dex_gen3", "clock_source")
     end
     local ok, dn = pcall(makeDens, mod, { N = N, Bosses = Bosses, Dyna = Dyna, open = function(den) return Raid.openDen(den) end, T = T,
+      openUltra = UltraRide and function(den) return Raid.openUltra(den) end or nil,
       clockSource = clockSource, gift = function() return giftRows and giftRows() or nil end })
     if ok and type(dn) == "table" then
       Dens = dn
       Dens.registerSprites()
+      -- (an Ultra Wormhole's screen draws the wormhole as the field does)
+      Raid.drawPortal = Dens.drawPortal
       local okI, err = pcall(Dens.install)
       if not okI then mod.log:warn("dens not installed: %s", tostring(err)) end
     else
@@ -431,7 +610,7 @@ return function(mod)
         -- (our Max Move pad in Kanto Gear's place while a Dynamax move is chosen: src/dmax_pad.lua)
         if makeDmaxPad then
           local okP, pad = pcall(makeDmaxPad, mod, { dmax = Dmax, ui = ui, Pad = Pad, battle = Battle, T = T,
-            gearOption = function(key) return gearOption(key) end, makeScreen2 = makeScreen2 })
+            gearOption = function(key) return gearOption(key) end, makeScreen2 = makeScreen2, gearLayout = GearLayout })
           if okP and type(pad) == "table" then
             DmaxPad = pad
             ui.padStep = function() return pad.step() end
@@ -458,6 +637,11 @@ return function(mod)
           local okW, bw = pcall(makeBattleWeather, mod, { ui = ui, dex = dexExports })
           if okW and type(bw) == "table" then BattleWeather = bw
           else mod.log:warn("the battles' weather failed to build: %s", tostring(bw)) end
+        end
+        if makeUltraAmbient then
+          local okA, ua = pcall(makeUltraAmbient, mod, { ui = ui, world = function() return ultraWorldId end })
+          if okA and type(ua) == "table" then UltraAmbient = ua
+          else mod.log:warn("Ultra Space's worlds' motion failed to build: %s", tostring(ua)) end
         end
       else
         mod.log:warn("dynamax: its battle screen failed to build: %s", tostring(ui))
@@ -607,7 +791,7 @@ return function(mod)
     G.pop()
   end
 
-  local cloudWarned = false
+  local cloudWarned, ambientWarned, gearPadWarned = false, false, false
   -- the raid over the whole window, after the engine's own HUD
   mod.hooks:wrap("render.hud", function(next, game, viewport)
     lastGame = game or lastGame
@@ -652,6 +836,14 @@ return function(mod)
         if not okW and not cloudWarned then
           cloudWarned = true
           mod.log:warn("the battle's weather failed to draw: %s", tostring(errW))
+        end
+      end
+      -- (an Ultra Beast's world moving over its battle)
+      if UltraAmbient and ultraWorldId then
+        local okA, errA = pcall(UltraAmbient.draw, viewport)
+        if not okA and not ambientWarned then
+          ambientWarned = true
+          mod.log:warn("Ultra Space's world failed to draw: %s", tostring(errA))
         end
       end
       local okC, errC = pcall(DmaxUi.drawEnergy, viewport)
@@ -720,6 +912,11 @@ return function(mod)
   -- (the game kept in Kanto Gear's game rect while our Max Move pad holds the Gear's: src/dmax_pad.lua)
   mod.hooks:wrap("render.viewport", function(next, context)
     local available = next(context)
+    -- (a raid's pad in the Gear's look on the main window: the raid in the Gear's game rect)
+    if GearPad then
+      local ok, rect = pcall(GearPad.viewport, available, context)
+      if ok and rect then return rect end
+    end
     if DmaxPad then
       local ok, rect = pcall(DmaxPad.viewport, available, context)
       if ok and rect then return rect end
@@ -737,6 +934,13 @@ return function(mod)
   -- (and our pad drawn in the Gear's rect, over the window, once the game's rect is in place)
   mod.hooks:wrap("render.window", function(next, game, context)
     local r = next(game, context)
+    if GearPad then
+      local ok, err = pcall(GearPad.drawWindow)
+      if not ok and not gearPadWarned then
+        gearPadWarned = true
+        mod.log:warn("the Gear pad failed to draw: %s", tostring(err))
+      end
+    end
     if DmaxPad then
       local ok, err = pcall(DmaxPad.drawWindow)
       if not ok and not cloudWarned then
@@ -748,6 +952,10 @@ return function(mod)
   end)
 
   mod.hooks:wrap("input.pointer", function(next, game, ev)
+    if GearPad and Raid.active() and not Raid.summaryUp() then
+      local okG, tookG = pcall(GearPad.pointer, ev)
+      if okG and tookG then return true end
+    end
     if Raid.active() and not Raid.summaryUp() and type(ev) == "table" and Raid.pointer(ev) then return true end
     -- (the DYNAMAX button in the game's own battle)
     if DmaxPad and not Raid.active() then
@@ -846,10 +1054,10 @@ return function(mod)
   end
   mod.exports._test = { scene = Scene, pad = Pad, rules = N, dens = Dens, battlerHud = BattlerHud, battle = Battle, sim = Sim,
     rewards = Rewards, fx = Raid and Raid.Fx or nil, screen2 = Screen2, sounds = Sounds, pick = Pick, dyna = Dyna, api = Api,
-    padSecond = function(on) padForced = on end, difficulty = function(v) difficultyForced = v end,
+    padSecond = function(on) padForced = on end, ultraWorld = function() return UltraWorld, ultraKey, ultraWorldId, UltraAmbient end, ultraBattle = startUltraBattle, difficulty = function(v) difficultyForced = v end,
     moveInfo = function(v) moveInfoForced = v end,
     gearOptions = function(t) gearForced = t end, padWanted = function() return padWanted() end,
     dmax = Dmax, dmaxUi = DmaxUi, dmaxPad = function() return DmaxPad end, dmaxMode = function(v) dmaxForced = v end, band = BAND,
-    battleWeather = function() return BattleWeather end }
+    battleWeather = function() return BattleWeather end, gearSkin = function() return GearSkin end, gearView = function() return GearView end, gearPad = function() return GearPad end }
   mod.log:info("Galar Rising ready (%d bosses)", #(Bosses.ORDER or {}))
 end

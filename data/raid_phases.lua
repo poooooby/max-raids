@@ -22,7 +22,10 @@
 local P = {}
 
 P.PHASES = {
-  den     = { to = { intro = true }, warm = true,
+  den     = { to = { intro = true, ride = true }, warm = true,
+              input = true, pointer = true, second = false },
+  -- (Ultra Space's warp ride, from an Ultra Wormhole's den screen to its raid)
+  ride    = { to = { intro = true }, warm = true,
               input = true, pointer = true, second = false },
   intro   = { to = { command = true }, warm = true, team = true, hud = true, fx = true,
               input = false, pointer = false, second = false },

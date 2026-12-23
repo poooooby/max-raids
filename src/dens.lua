@@ -21,7 +21,9 @@ return function(mod, deps)
   local T = (deps and deps.T) or setmetatable({ mark = function(s) return s end, c = function(_, s, ...) return plainWords(s, ...) end,
     game = plainWords, t = plainWords }, { __call = function(_, s, ...) return plainWords(s, ...) end })
   -- the den's sprites: active / spent (assets/den/), drawn over grass (no grass in front of it yet)
-  Dn.SPRITE = { active = "MAX_RAIDS_DEN", spent = "MAX_RAIDS_DEN_SPENT" }
+  -- (ultra: an open Ultra Wormhole's cell, nothing drawn - the portal is a field actor; one gone
+  -- for the day leaves the spent den's ash)
+  Dn.SPRITE = { active = "MAX_RAIDS_DEN", spent = "MAX_RAIDS_DEN_SPENT", ultra = "MAX_RAIDS_DEN_ULTRA" }
   -- the sprites are 16 x 16, one tile. Gen 3 draws the anchor's row 12 px down the tile, so row 12
   -- puts the den on its own tile exactly
   Dn.SIZE = 16
@@ -161,7 +163,7 @@ return function(mod, deps)
     den.day = day
     den.done = nil
     den.active = rnd() < D.ACTIVE
-    if not den.active then den.stars, den.boss, den.rare = nil, nil, nil; return den end
+    if not den.active then den.stars, den.boss, den.rare, den.ultra = nil, nil, nil, nil; return den end
     local tiersOk = Dn.starsFor(badges)
     den.stars = tiersOk[rnd(1, #tiersOk)]
     den.rare = rnd() < (D.RARE or 0)
@@ -171,6 +173,13 @@ return function(mod, deps)
       den.rare = true
       local list = Dn.tier(den.stars)
       den.boss = list[rnd(1, max(1, #list))]
+    end
+    -- (an Ultra Wormhole instead, from U.BADGES badges: drawn last, so a den's raid rolls as before)
+    den.ultra = nil
+    local U = D.ULTRA
+    if U and (tonumber(badges) or 0) >= U.BADGES and rnd() < U.CHANCE then
+      den.ultra = U.COLORS[rnd(1, #U.COLORS)]
+      den.stars, den.boss, den.rare = nil, nil, nil
     end
     return den
   end
@@ -399,6 +408,7 @@ return function(mod, deps)
 
   -- (another mod's den may name its own sprites: { active, spent })
   local function spriteFor(den)
+    if den.ultra and Dn.isLive(den) then return Dn.SPRITE.ultra end
     local own = den.sprite
     if type(own) == "table" then
       if Dn.isLive(den) then return own.active or Dn.SPRITE.active end
@@ -838,40 +848,136 @@ return function(mod, deps)
     purple = { color = { 0.8, 0.35, 1 }, core = { 1, 0.92, 0.95 }, spark = { 1, 0.95, 0.95 }, height = 160, width = 1,
       sparks = 10, flicker = 1 },
   }
+  -- a beam of style st, its column's foot (the pit's middle) at (x, y) px, at time t
+  local function drawBeam(G, x, y, st, t)
+    local c, core, sp = st.color, st.core, st.spark
+    local hgt = st.height
+    -- a soft glow round the column, then its body, then a white-hot core, flickering; each
+    -- fades out toward its top
+    local flick = 1 - 0.15 * st.flicker + 0.15 * st.flicker * math.sin(t * 9)
+    for k = 0, 3 do
+      local w = (9 - k * 2 + math.sin(t * 5 + k) * 0.5) * st.width
+      G.setColor(c[1], c[2], c[3], (0.14 + 0.1 * k) * flick)
+      beamColumn(G, x - w, y - hgt, w * 2, hgt)
+    end
+    G.setColor(core[1], core[2], core[3], 0.85 * flick)
+    beamColumn(G, x - st.width, y - hgt, 2 * st.width, hgt)
+    -- sparks rising in it
+    for k = 1, st.sparks do
+      local u = (t * 0.35 + k * 0.137) % 1
+      G.setColor(sp[1], sp[2], sp[3], 0.8 * (1 - u))
+      G.rectangle("fill", x - floor(4 * st.width) + ((k * 37) % floor(9 * st.width + 0.5)), y - u * hgt, 1, 2)
+    end
+  end
+
+  -- ------- other mods' field renderers. The beam and the wormhole are actors with a `renderer`
+  -- (and no `draw`), which the engine's field, SuperVoxel69's capture and Papermon's 3D field all
+  -- take: renderer:draw(x, y, camX, camY) draws it as a field actor; drawSize(facing) gives Papermon
+  -- the box it needs (w, h, its scale k - a box is at most 128 px, so a beam is drawn 1 / k as big
+  -- there and stood up k times larger). SuperVoxel69 draws each actor into a 96 x 80 slot, too short
+  -- for a beam: there the beam is handed over as a card (its exports.actors.card), a picture of it
+  -- kept in a canvas per style, drawn each step (never in a draw). lit: Papermon keeps a renderer's
+  -- colours at night (they give their own light)
+  Dn.PAPER = { BEAM_W = 48, BEAM_H = 120, PORTAL_W = 48, PORTAL_H = 72, LIT = true }
+  -- (renderer.lit is Dn.PAPER.LIT, read each frame: a driver turns it off to compare)
+  local litRenderer = { __index = function(_, k) if k == "lit" then return Dn.PAPER.LIT end end }
+  local svActors = false
+  local function voxelActors()
+    if svActors == false then
+      svActors = nil
+      local okF, sv = pcall(mod.find, mod, "supervoxel69")
+      local ex = okF and sv and sv.exports
+      if ex and type(ex.actors) == "table" and type(ex.actors.card) == "function" then svActors = ex.actors end
+    end
+    return svActors
+  end
+  local beamCards = {}  -- style -> { canvas, w, h, t }
+  local function beamCardSize(st)
+    return 2 * math.ceil(10 * st.width) + 4, st.height + 8
+  end
+  -- (each step while SuperVoxel69 draws the field: the beams on the map drawn into their cards)
+  local function stepBeamCards()
+    local sv = voxelActors()
+    if not sv then return end
+    local P = engine("src.render.Pipelines")
+    if not (P and P.worldPipeline and P.worldPipeline() == "supervoxel69") then return end
+    local G = love and love.graphics
+    if not (G and G.newCanvas) then return end
+    local t = love.timer and love.timer.getTime() or 0
+    for _, a in pairs(beams) do
+      local st = a.live and a.style
+      if st then
+        local card = beamCards[st]
+        local w, h = beamCardSize(st)
+        if not card or card.w ~= w or card.h ~= h then
+          local ok, c = pcall(G.newCanvas, w, h, { dpiscale = 1 })
+          if ok and c then
+            c:setFilter("nearest", "nearest")
+            card = { canvas = c, w = w, h = h, spec = { image = c, ox = w / 2, oy = h, scale = 1, shadow = false } }
+            beamCards[st] = card
+          end
+        end
+        if card and card.t ~= t then
+          card.t = t
+          G.push("all")
+          G.origin()
+          G.setCanvas(card.canvas)
+          G.clear(0, 0, 0, 0)
+          drawBeam(G, w / 2, h - 8, st, t)
+          G.pop()
+        end
+      end
+    end
+  end
+  local function beamDraw(self, x, y, camX, camY)
+    local G = love and love.graphics
+    if not G then return end
+    Dn.beamDraws = (Dn.beamDraws or 0) + 1
+    local a = self.actor
+    local st = a.style
+    -- (SuperVoxel69 capturing its actors: the beam as a card, when its picture is ready)
+    local sv = svActors
+    if sv and sv.capturing() then
+      local card = beamCards[st]
+      if card then
+        card.spec.x, card.spec.y = x + 8, y + 16
+        if sv.card(card.spec) then
+          Dn.beamCards = (Dn.beamCards or 0) + 1
+          return
+        end
+      end
+    end
+    local t = love.timer and love.timer.getTime() or 0
+    local pr, pg, pb, pa = G.getColor()
+    local k = self.k or 1
+    self.k = nil
+    -- (from inside the pit, the tile's middle)
+    local bx, by = floor(x + 8 - camX), floor(y + 8 - camY)
+    if k ~= 1 then
+      G.push()
+      G.translate(bx, by + 8)
+      G.scale(1 / k)
+      G.translate(-bx, -by - 8)
+      drawBeam(G, bx, by, st, t)
+      G.pop()
+    else
+      drawBeam(G, bx, by, st, t)
+    end
+    G.setColor(pr, pg, pb, pa)
+  end
+  local function beamSize(self)
+    local st = self.actor.style
+    local P = Dn.PAPER
+    local k = math.max(1, (st.height + 8) / P.BEAM_H)
+    local w = math.max(P.BEAM_W, math.ceil((2 * math.ceil(10 * st.width) + 4) / k))
+    self.k = k
+    return w, P.BEAM_H, k
+  end
   local function beamActor(key, den, i)
     local a = beams[key]
     if not a then
       a = { kind = "max_raids_beam", i = 92000 + i, elevation = 3, oamPriority = 1 }
-      a.draw = function(self, camX, camY)
-        local G = love and love.graphics
-        if not G then return end
-        Dn.beamDraws = (Dn.beamDraws or 0) + 1
-        local st = self.style
-        local t = love.timer and love.timer.getTime() or 0
-        local x = floor(self.x + 8 - camX)
-        -- from inside the pit, the tile's middle
-        local y = floor(self.y + 8 - camY)
-        local c, core, sp = st.color, st.core, st.spark
-        local pr, pg, pb, pa = G.getColor()
-        local hgt = st.height
-        -- a soft glow round the column, then its body, then a white-hot core, flickering; each
-        -- fades out toward its top
-        local flick = 1 - 0.15 * st.flicker + 0.15 * st.flicker * math.sin(t * 9)
-        for k = 0, 3 do
-          local w = (9 - k * 2 + math.sin(t * 5 + k) * 0.5) * st.width
-          G.setColor(c[1], c[2], c[3], (0.14 + 0.1 * k) * flick)
-          beamColumn(G, x - w, y - hgt, w * 2, hgt)
-        end
-        G.setColor(core[1], core[2], core[3], 0.85 * flick)
-        beamColumn(G, x - st.width, y - hgt, 2 * st.width, hgt)
-        -- sparks rising in it
-        for k = 1, st.sparks do
-          local u = (t * 0.35 + k * 0.137) % 1
-          G.setColor(sp[1], sp[2], sp[3], 0.8 * (1 - u))
-          G.rectangle("fill", x - floor(4 * st.width) + ((k * 37) % floor(9 * st.width + 0.5)), y - u * hgt, 1, 2)
-        end
-        G.setColor(pr, pg, pb, pa)
-      end
+      a.renderer = setmetatable({ actor = a, draw = beamDraw, drawSize = beamSize }, litRenderer)
       beams[key] = a
     end
     a.x, a.y, a.sortY, a.stars = den.x * 16, den.y * 16, den.y * 16 + 15.5, den.stars
@@ -884,7 +990,234 @@ return function(mod, deps)
       a.style = rare and Dn.BEAM_STYLE.purple or Dn.BEAM_STYLE.red
     end
     a.rare = a.style == Dn.BEAM_STYLE.purple
+    a.live = true
+    voxelActors()
     return a
+  end
+
+  -- ------- an Ultra Wormhole: a vortex of light standing on the den's cell, in its colour - spiral
+  -- arms winding into a white-hot heart and turning, a bright limb, a dark smoky rim swirling round
+  -- it the same way (the white one throws lightning), one shader on a quad; plain circles without
+  -- shaders. SIZE px across, R / RIM the vortex's and the smoke's radius in halves of it, LIFT px
+  -- from the cell's foot to its middle; ARMS the spiral's arms, WIND how tightly they wind, SPIN
+  -- radians a second; FEATHER the share of the vortex's radius over which it fades into the smoke
+  -- (the smoke's ring 2 tiles across on the field: SIZE x RIM)
+  Dn.PORTAL = { SIZE = 48, R = 0.46, RIM = 0.66, LIFT = 15, ARMS = 3, WIND = 2.4, SPIN = 2.2, FEATHER = 0.45,
+    COLORS = {
+      red = { 1, 0.18, 0.16 }, blue = { 0.2, 0.48, 1 }, green = { 0.25, 1, 0.45 },
+      yellow = { 1, 0.82, 0.12 }, white = { 0.78, 0.86, 1 },
+    } }
+  local PORTAL_GLSL = [[
+    uniform float time;
+    uniform vec3 col;
+    uniform float bolts;
+    uniform float R;
+    uniform float RIM;
+    uniform float ARMS;
+    uniform float WIND;
+    uniform float SPIN;
+    uniform float FEATHER;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float noise(vec2 p) {
+      vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                 mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+    float fbm(vec2 p) { return 0.55 * noise(p) + 0.3 * noise(p * 2.1) + 0.15 * noise(p * 4.3); }
+    uniform float px;
+    vec4 effect(vec4 color, Image tex, vec2 uv, vec2 sc) {
+      // (on the game's own pixel grid, as the field's art is)
+      uv = (floor(uv * px) + 0.5) / px;
+      vec2 p = uv * 2.0 - 1.0;
+      float r = length(p);
+      float ang = atan(p.y, p.x);
+      // the smoke: a dark ring swirling round the vortex the way it turns, ragged at its edge
+      float sa = ang + 1.4 * log(max(r, 0.02)) + time * SPIN * 0.4;
+      // (the noise read round a circle, so the angle's wrap leaves no seam)
+      float sw = fbm(vec2(cos(sa), sin(sa)) * 3.0 + vec2(r * 4.0 - time * 0.5, 0.0));
+      float edge = RIM * (0.84 + 0.24 * sw);
+      float smoke = (1.0 - smoothstep(edge - 0.1, edge, r)) * (0.5 + 0.5 * sw);
+      vec4 o = vec4(vec3(0.02, 0.02, 0.07) + col * 0.1, smoke * 0.92);
+      // lightning (white): arcs out from the vortex, jumping a few times a second
+      if (bolts > 0.5) {
+        float jump = floor(time * 7.0);
+        for (int k = 0; k < 8; k++) {
+          float a0 = float(k) * 0.785 + hash(vec2(float(k), jump)) * 0.6;
+          float jag = (noise(vec2(r * 9.0, float(k) * 3.1 + jump)) - 0.5) * 0.9;
+          float da = abs(mod(ang - a0 - jag * (r - R) + 3.14159, 6.28318) - 3.14159) * r;
+          float reach = R + 0.45 * hash(vec2(float(k) + 5.0, jump));
+          float on = (1.0 - smoothstep(0.012, 0.03, da)) * step(R * 0.9, r) * (1.0 - smoothstep(reach - 0.1, reach, r));
+          o.rgb = mix(o.rgb, vec3(0.85, 0.92, 1.0), on);
+          o.a = max(o.a, on);
+        }
+      }
+      // the vortex: its arms wind in to the heart and turn, ragged with noise; deep colour between;
+      // its outer part darkening and thinning into the smoke (no edge between them)
+      if (r < R * 1.1) {
+        float q = r / R;
+        float s = ang - WIND * log(max(q, 0.03)) - time * SPIN;
+        float warp = fbm(vec2(cos(s), sin(s)) * 1.3 + vec2(q * 3.0 - time * 0.6, 0.0)) * 1.6;
+        float arm = smoothstep(0.3, 0.95, 0.5 + 0.5 * cos(ARMS * s + warp));
+        // (the white one is white light: pale between its arms, not grey)
+        vec3 c = mix(col * (0.32 + 0.45 * bolts), col, arm);
+        c = mix(c, min(col * 1.25 + 0.4, vec3(1.0)), arm * (1.0 - q) * 0.7);
+        c = mix(c, vec3(1.0), smoothstep(0.42, 0.0, q));
+        c *= 0.94 + 0.06 * sin(time * 8.0);
+        float f0 = 1.0 - FEATHER;
+        float fade = smoothstep(f0, 1.08, q + (warp - 0.8) * 0.08);
+        c = mix(c, o.rgb + col * 0.18, fade * 0.7);
+        float a = 1.0 - fade;
+        o = vec4(mix(o.rgb, min(c, vec3(1.0)), a), max(o.a, a));
+      }
+      return o * color;
+    }
+  ]]
+  local portalShader, portalMesh, portalSent
+  local function portalArt(G)
+    if portalShader == nil then
+      local ok, sh = pcall(G.newShader, PORTAL_GLSL)
+      portalShader = ok and sh or false
+      if not ok then mod.log:warn("dens: the Ultra Wormhole's shader failed, plain circles instead: %s", tostring(sh)) end
+      local okM, m = pcall(G.newMesh, {
+        { 0, 0, 0, 0 }, { 1, 0, 1, 0 }, { 1, 1, 1, 1 }, { 0, 1, 0, 1 },
+      }, "fan", "static")
+      portalMesh = okM and m or false
+      if portalShader then
+        portalShader:send("R", Dn.PORTAL.R)
+        portalShader:send("RIM", Dn.PORTAL.RIM)
+        portalShader:send("ARMS", Dn.PORTAL.ARMS)
+        portalShader:send("WIND", Dn.PORTAL.WIND)
+        portalShader:send("SPIN", Dn.PORTAL.SPIN)
+        portalShader:send("FEATHER", Dn.PORTAL.FEATHER)
+      end
+    end
+    return portalShader, portalMesh
+  end
+  -- a wormhole of `color` drawn `size` px across round (cx, cy) at t seconds, on a grid of `px`
+  -- pixels across it (the field's: its own size; nil the same)
+  local portalPx
+  function Dn.drawPortal(G, cx, cy, size, color, t, px)
+    local P = Dn.PORTAL
+    local c = P.COLORS[color] or P.COLORS.white
+    local sh, mesh = portalArt(G)
+    if sh and mesh then
+      sh:send("time", (t or 0) % 1000)
+      -- (the colour a table: sent only when another wormhole's differs)
+      if portalSent ~= color then
+        portalSent = color
+        sh:send("col", c)
+        sh:send("bolts", color == "white" and 1 or 0)
+      end
+      px = px or P.SIZE
+      if portalPx ~= px then portalPx = px; sh:send("px", px) end
+      local prev = G.getShader()
+      G.setShader(sh)
+      G.setColor(1, 1, 1, 1)
+      G.draw(mesh, cx - size / 2, cy - size / 2, 0, size, size)
+      G.setShader(prev)
+    else
+      local half = size / 2
+      G.setColor(0.03, 0.03, 0.08, 0.85)
+      G.circle("fill", cx, cy, half * P.RIM)
+      G.setColor(c[1], c[2], c[3], 1)
+      G.circle("fill", cx, cy, half * P.R)
+      G.setColor(1, 1, 1, 1)
+      G.circle("fill", cx, cy, half * P.R * 0.5)
+    end
+  end
+  local portals = {}
+  local function portalDraw(self, x, y, camX, camY)
+    local G = love and love.graphics
+    if not G then return end
+    Dn.portalDraws = (Dn.portalDraws or 0) + 1
+    self.k = nil
+    local a = self.actor
+    local P = Dn.PORTAL
+    local c = P.COLORS[a.color] or P.COLORS.white
+    local t = love.timer and love.timer.getTime() or 0
+    local cx = floor(x + 8 - camX)
+    local foot = floor(y + 16 - camY)
+    local cy = foot - P.LIFT
+    local pr, pg, pb, pa = G.getColor()
+    -- its light on the ground under it
+    G.setColor(c[1], c[2], c[3], 0.22 + 0.05 * math.sin(t * 3))
+    G.ellipse("fill", cx, foot - 2, 11, 3)
+    Dn.drawPortal(G, cx, cy, P.SIZE, a.color, t)
+    G.setColor(pr, pg, pb, pa)
+  end
+  local function portalSize(self)
+    return Dn.PAPER.PORTAL_W, Dn.PAPER.PORTAL_H, 1
+  end
+  local function portalActor(key, den, i)
+    local a = portals[key]
+    if not a then
+      a = { kind = "max_raids_portal", i = 93000 + i, elevation = 3, oamPriority = 1 }
+      a.renderer = setmetatable({ actor = a, draw = portalDraw, drawSize = portalSize }, litRenderer)
+      portals[key] = a
+    end
+    a.x, a.y, a.sortY, a.color = den.x * 16, den.y * 16, den.y * 16 + 15.5, den.ultra
+    return a
+  end
+
+  -- ------- the den's own sprite under Papermon: its 3D field draws only objects with one of the
+  -- game's graphics ids, so while it owns the field each den is also an actor drawing its
+  -- registered sprite (the engine's game.data.sprites[id]: its picture and first frame), stood up
+  -- as Papermon stands any actor
+  local pits, pitImages = {}, {}
+  local function spriteFrame(id)
+    local Field = engine("src.core.game3.field")
+    local game = Field and Field._game or mod.game
+    local sprites = game and game.data and (game.data.sprites or game.data.gen2Sprites)
+    local def = sprites and sprites[id]
+    local img = def and def.image
+    -- (a registered sprite's image is its file's path until the engine draws it: loaded here once)
+    if type(img) == "string" then
+      local got = pitImages[img]
+      if got == nil then
+        local ok, i = pcall(love.graphics.newImage, img)
+        got = ok and i or false
+        if got then got:setFilter("nearest", "nearest") end
+        pitImages[img] = got
+      end
+      img = got
+    end
+    if type(img) ~= "userdata" or not img.getDimensions then return nil end
+    return img, def
+  end
+  local pitQuads = setmetatable({}, { __mode = "k" })
+  local function pitDraw(self, x, y, camX, camY)
+    local G = love and love.graphics
+    if not G then return end
+    self.k = nil
+    local img, def = spriteFrame(self.actor.sprite)
+    if not img then return end
+    local fw, fh = def.frameWidth or Dn.SIZE, def.frameHeight or Dn.SIZE
+    local q = pitQuads[img]
+    if not q then
+      local iw, ih = img:getDimensions()
+      q = G.newQuad(0, 0, fw, fh, iw, ih)
+      pitQuads[img] = q
+    end
+    -- (as the field draws an object: its anchor row ANCHOR_Y 12 px down its cell)
+    local ax, ay = def.anchorX or fw / 2, def.anchorY or Dn.ANCHOR_Y
+    Dn.pitDraws = (Dn.pitDraws or 0) + 1
+    G.draw(img, q, floor(x + 8 - ax - camX), floor(y + 12 - ay - camY))
+  end
+  local function pitSize() return 48, 48, 1 end
+  local function pitActor(key, den, i)
+    local a = pits[key]
+    if not a then
+      a = { kind = "max_raids_den", i = 94000 + i, elevation = 3, oamPriority = 1 }
+      a.renderer = { actor = a, draw = pitDraw, drawSize = pitSize }
+      pits[key] = a
+    end
+    a.x, a.y, a.sortY, a.sprite = den.x * 16, den.y * 16, den.y * 16 + 15, spriteFor(den)
+    return a
+  end
+  local function papermonField()
+    local P = engine("src.render.Pipelines")
+    local id = P and P.worldPipeline and P.worldPipeline()
+    return type(id) == "string" and id:sub(1, 8) == "papermon"
   end
 
   -- ------- hooks
@@ -895,7 +1228,11 @@ return function(mod, deps)
       local id = eo and eo.def and eo.def.id
       local den = id and Dn.byObject(id)
       if den then
-        if deps.open then pcall(deps.open, den) end
+        -- (an Ultra Wormhole: Ultra Space's ride, main's deps.openUltra)
+        if den.ultra and Dn.isLive(den) then
+          if deps.openUltra then pcall(deps.openUltra, den)
+          else pcall(mod.world.queueScript, mod.world, { { "text", T.game(T.mark("A wormhole hums with a strange energy...")) } }) end
+        elseif deps.open then pcall(deps.open, den) end
         return
       end
       return next(game, eo)
@@ -941,9 +1278,19 @@ return function(mod, deps)
             end
           end
           for k = j + 1, n do actors[k] = nil end
+          for _, b in pairs(beams) do b.live = false end
+          if papermonField() then
+            for i, den in ipairs(list or NONE) do
+              if spawned[mapId][i] then actors[#actors + 1] = pitActor(mapId .. ":" .. i, den, i) end
+            end
+            for i, den in ipairs(ext or NONE) do
+              if extSpawned[den.ext.key] then actors[#actors + 1] = pitActor("x:" .. den.ext.key, den, 500 + i) end
+            end
+          end
           for i, den in ipairs(list or NONE) do
             if Dn.isLive(den) then
-              actors[#actors + 1] = beamActor(mapId .. ":" .. i, den, i)
+              if den.ultra then actors[#actors + 1] = portalActor(mapId .. ":" .. i, den, i)
+              else actors[#actors + 1] = beamActor(mapId .. ":" .. i, den, i) end
             end
           end
           -- (another mod's: beam = false draws none)
@@ -966,6 +1313,10 @@ return function(mod, deps)
       do
         local ok, err = pcall(Dn.stepAwaken, tonumber(dt))
         if not ok then mod.log:warn("dens: the awakening: %s", tostring(err)) end
+      end
+      do
+        local ok, err = pcall(stepBeamCards)
+        if not ok then mod.log:warn("dens: the beam's card: %s", tostring(err)) end
       end
       if Dn.pending then
         local ok, done = pcall(Dn.ensure)

@@ -55,3 +55,30 @@ Lucidious89's [DBK] Dynamax plugin for Pokémon Essentials (Graphics/Items/DYNAM
 Graphics/Plugins/Dynamax/icon_dynamax.png, Graphics/Plugins/Dynamax/Patterns/dynamax.png). The
 Dynamax scene follows that plugin's Dynamax animation, drawn anew.
 The Dynamax scene's sounds are the game's own, played from the player's cartridge.
+
+---------------------------------------------
+Ultra Space's Solgaleo and Lunala 3D models (assets/ultra/, data/ultra_models.lua): "Solgaleo" and
+"Lunala- Minecraft Bedrock model" by Galanodel (https://sketchfab.com/Galanodel), licensed under
+CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/):
+https://sketchfab.com/3d-models/solgaleo-9ee02368ea2c462fb54a2e4211363a1e
+https://sketchfab.com/3d-models/lunala-minecraft-bedrock-model-fc3145999e7f4117937fff91eafbb2f4
+Converted from glTF to Lua data by tools/ultra_pack.py; the meshes, texture and animations are
+otherwise unchanged.
+
+---------------------------------------------
+Ultra Space's screens (src/ultra_ui.lua, src/ultra_screen.lua) are set in Rubik (assets/fonts/rubik/),
+Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik), licensed under the
+SIL Open Font License, Version 1.1; the full licence is assets/fonts/rubik/OFL.txt.
+
+---------------------------------------------
+Ultra Space's Ultra Beast worlds' backdrops (assets/ultra/worlds/): made by Wooble with Midjourney,
+baked for the battle by tools/ultra_backdrops.py.
+
+---------------------------------------------
+The raid's battle pad in Kanto Gear's look (src/gear_skin.lua, src/gear_raid_view.lua): Kanto Gear's
+UI kit (vendor/kanto_gear/: its HGSS and C-Gear skins, pages and image fonts), copied unchanged from
+Kanto Gear by AverageConsumer and poooooby under the MIT License (vendor/kanto_gear/LICENSE.txt).
+Its pixel fonts keep their own licences: BobsGame nD by Robert Matthew Pelloni (WTFPL 2) and
+scientifica by Akshay Oppiliappan (SIL Open Font License 1.1); the notices are in
+vendor/kanto_gear/ui/fonts/. Kanto Gear's Japanese and Korean fallback fonts are not included: words
+those image fonts lack are drawn in the game's own Plain Pixel.

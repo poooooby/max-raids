@@ -2,7 +2,8 @@
 -- window has none), then placed as a picture: 3D SUPER TRAINING's stadium and 3D AMIE's stage.
 --
 --   local R = Render3d(mod, { name, camera = { view = fn(out), projection = fn(out, ex, ey, ew, eh) },
---     state = fn() -> cull mode | nil, skip(piece) | nil })
+--     state = fn() -> cull mode | nil, skip(piece) | nil, frag = a fragment shader in place of
+--     FRAG | nil })   (one declaring `uniform float lit` gets each piece's `lit` as 1 / 0)
 --   R.available()               probes the device once (g3d, the shader, a depth canvas)
 --   R.g3d()                     the g3d library (models: lib.newModel(verts, image))
 --   R.draw(G2, scene, ex, ey, ew, eh, view)   the scene over that rect (units of the current
@@ -95,7 +96,7 @@ return function(mod, opts)
       return probed, R.why
     end
     local vert = mod:read("src/g3d/g3d.vert")
-    local ok, sh = pcall(G.newShader, FRAG, vert)
+    local ok, sh = pcall(G.newShader, opts.frag or FRAG, vert)
     if not (ok and sh) then
       probed, R.why = false, "the 3D shader did not compile (" .. tostring(sh) .. ")"
       return probed, R.why
@@ -117,7 +118,7 @@ return function(mod, opts)
   local maxTex = nil   -- the GPU's largest texture side (capped at 4096)
   local prepId = 0     -- R.prepare's count: a target rendered by the latest has .prepared == it
   local canvasArg, SKY, ZERO = {}, { 0.45, 0.7, 0.95 }, { 0, 0 }
-  local hasCanvasFlag = nil
+  local hasCanvasFlag, hasLit = nil, nil
   function R.lastSize() if current then return current.w, current.h end return 0, 0 end
 
   local renderInto
@@ -248,6 +249,7 @@ return function(mod, opts)
     sendIf("projectionMatrix", cam.projectionMatrix)
     if hasCanvasFlag == nil then hasCanvasFlag = shader:hasUniform("isCanvasEnabled") end
     if hasCanvasFlag then sendIf("isCanvasEnabled", true) end
+    if hasLit == nil then hasLit = shader:hasUniform("lit") end
     for pass = 1, 3 do
       if pass == 1 then G.setDepthMode("always", false)
       elseif pass == 2 then G.setDepthMode("lequal", true)
@@ -260,6 +262,7 @@ return function(mod, opts)
           local m = piece.model
           sendIf("modelMatrix", m.matrix)
           sendIf("uvShift", piece.uv or ZERO)
+          if hasLit then sendIf("lit", piece.lit and 1 or 0) end
           G.draw(m.mesh)
         end
       end

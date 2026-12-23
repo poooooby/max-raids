@@ -8,6 +8,7 @@
 
 local function body(game, log)
   local U = require("tests.drivers.util")
+  require("mods.max_raids.tests.drivers.no_companion")()
   local dir = os.getenv("SHOT_DIR") or "/tmp/max_raids"
   local function waitFor(pred, limit)
     for _ = 1, limit or 600 do

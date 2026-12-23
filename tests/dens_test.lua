@@ -140,7 +140,7 @@ for badges = 0, 8 do
   local seen = {}
   for i = 1, 400 do
     local den = Dn.roll({}, 1, badges, Dn.rng(i))
-    if den.active then seen[den.stars] = true end
+    if den.active and not den.ultra then seen[den.stars] = true end
   end
   local lo, hi = RANGE[badges][1], RANGE[badges][2]
   local ok = true
@@ -148,11 +148,16 @@ for badges = 0, 8 do
   check(ok, ("%d badges: %d-%d stars"):format(badges, lo, hi))
 end
 -- with route Pokemon: about RARE of the active dens purple (G-Max), the rest red (the route's)
-local purple, red = 0, 0
+local purple, red, ultra = 0, 0, 0
+local colors = {}
 for i = 1, 4000 do
   local den = Dn.roll({}, 7, 8, Dn.rng(i), function(stars) return ("DYNA:263:%d"):format(stars) end)
   if den.active then
-    if den.rare then
+    if den.ultra then
+      ultra = ultra + 1
+      colors[den.ultra] = true
+      check(den.stars == nil and den.boss == nil and den.rare == nil, "an Ultra Wormhole has no raid of its own")
+    elseif den.rare then
       purple = purple + 1
       check(Bosses[den.boss] and Bosses[den.boss].stars == den.stars, "purple: a Gigantamax boss of the tier")
     else
@@ -163,6 +168,20 @@ for i = 1, 4000 do
 end
 local rare = purple / (purple + red)
 check(math.abs(rare - D.RARE) < 0.02, ("about %d%% purple (%.1f%%)"):format(D.RARE * 100, rare * 100))
+-- Ultra Wormholes: about ULTRA.CHANCE of the active dens from ULTRA.BADGES badges, every colour; none before
+local U = D.ULTRA
+local share = ultra / (purple + red + ultra)
+check(math.abs(share - U.CHANCE) < 0.02, ("about %d%% Ultra Wormholes at 8 badges (%.1f%%)"):format(U.CHANCE * 100, share * 100))
+local allColors = true
+for _, c in ipairs(U.COLORS) do allColors = allColors and colors[c] == true end
+check(allColors, "every wormhole colour turns up")
+local early = 0
+for badges = 0, U.BADGES - 1 do
+  for i = 1, 500 do if Dn.roll({}, 3, badges, Dn.rng(i)).ultra then early = early + 1 end end
+end
+check(early == 0, ("no Ultra Wormhole before %d badges"):format(U.BADGES))
+local stale = Dn.roll({ ultra = "red" }, 4, 0, Dn.rng(1))
+check(stale.ultra == nil, "a new day clears a wormhole")
 for _, stars in ipairs({ 1, 2, 3, 4, 5 }) do check(#Dn.tier(stars) > 0, "tier " .. stars .. " has bosses") end
 check(Dn.seedOf("123:EM_ROUTE101") == Dn.seedOf("123:EM_ROUTE101"), "seeds are stable")
 check(Dn.seedOf("123:EM_ROUTE101") ~= Dn.seedOf("124:EM_ROUTE101"), "another trainer, another seed")

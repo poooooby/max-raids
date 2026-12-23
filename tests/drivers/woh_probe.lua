@@ -8,6 +8,7 @@
 
 local function body(game, log)
   local U = require("tests.drivers.util")
+  require("mods.max_raids.tests.drivers.no_companion")()
   -- (vsync off: the driver runs as fast as the frames go)
   if love.window.setVSync then love.window.setVSync(0) end
   local function waitFor(pred, limit)
