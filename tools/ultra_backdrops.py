@@ -3,10 +3,10 @@
     python tools/ultra_backdrops.py <dir> [world=horizon ...]
 
 <dir> holds <Name>BG.png (the sky: a wide eye-level panorama) and <Name>Floor.png (a seamless
-top-down tile) per world, Name one of Sea, Jungle, Forest, Plant, Ruin, Crater, Desert.
+top-down tile) per world (case, spaces, _ and - ignored), Name one of Sea, Jungle, Forest, Plant, Ruin, Crater, Desert.
 
 The sky: its horizon found (the lowest strong edge across it in its lower half; world=0.95 gives it
-as a share of the height instead) and put HORIZON of the way down a picture ASPECT wide - its top
+as a share of the height instead, measured after a letterbox's dark rows are cut off) and put HORIZON of the way down a picture ASPECT wide - its top
 cropped, what lies under the horizon carried on into the haze - then scaled to SKY_H tall:
 WoobleView's 3D scene fits a sky by its height (src/scene/render.lua skyPicture) and shows it from
 ~0.1 of the way down to its horizon, its floor fading into the haze there. The haze: the sky's
@@ -14,6 +14,7 @@ colour just over the horizon. The floor: scaled to TILE. Written to assets/ultra
 <world>_sky.jpg / <world>_ground.jpg and data/ultra_backdrops.lua.
 """
 import os
+import re
 import sys
 
 import numpy as np
@@ -26,6 +27,7 @@ ASPECT = 2.25
 SKY_H = 960
 TILE = 1024
 QUALITY = 90
+DARK = 12
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -47,7 +49,17 @@ def find_horizon(a):
 def bake_sky(path, world, given):
     img = Image.open(path).convert("RGB")
     a = np.asarray(img).astype(np.float32)
-    w, h = img.size
+    # (a letterbox's dark rows at the top and foot cut off first)
+    rows = a.mean(axis=(1, 2))
+    t, b = 0, len(rows)
+    while t < b and rows[t] < DARK:
+        t += 1
+    while b > t and rows[b - 1] < DARK:
+        b -= 1
+    if t or b < len(rows):
+        print(f"{world}: letterbox cut, rows {t}..{b} kept of {len(rows)}")
+    a = a[t:b]
+    h, w = a.shape[0], a.shape[1]
     hz = int(round(given * h)) if given else find_horizon(a)
     out_h = int(round(w / ASPECT))
     top = hz - int(round(HORIZON * out_h))
@@ -110,8 +122,11 @@ def main():
                 line = line.strip()
                 if line.startswith("B.") and "=" in line:
                     rows[line[2:line.index(" ")]] = line
+    def squash(n):
+        return re.sub(r"[\s_\-]+", "", n.lower())
+
     for name in sorted(os.listdir(src)):
-        low = name.lower()
+        low = squash(name)
         if not low.endswith("bg.png"):
             continue
         world = NAMES.get(low[:-6])
@@ -120,7 +135,7 @@ def main():
             continue
         floor = None
         for cand in os.listdir(src):
-            if cand.lower() == low[:-6] + "floor.png":
+            if squash(cand) == low[:-6] + "floor.png":
                 floor = os.path.join(src, cand)
         if not floor:
             print("skipped (no floor):", name)
