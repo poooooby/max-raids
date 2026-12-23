@@ -195,9 +195,10 @@ return function(mod, deps)
     -- horizon over the wallpaper's top HORIZON rows, its point FOCUS across at FOCUS_AT of the
     -- wallpaper's width; the floor under it seen from EYE metres up through a lens of LENS pixels
     -- (a tile of the ground TILE_M metres), hazing over HAZE_ROWS under the horizon; the
-    -- wrap's seam cross-faded over SEAM pixels; made SS times as big and halved down
+    -- wrap's seam cross-faded over SEAM pixels; made SS times as big and halved down, its copy at
+    -- HI times the size kept for WoobleView's flat backdrop (spec.wallpaper, drawn sharp)
     TOP = 0.1, FOCUS = 0.62, FOCUS_AT = 0.7, EYE = 1.6, LENS = 120, TILE_M = 6, HAZE_ROWS = 34,
-    SEAM = 40, SS = 4,
+    SEAM = 40, SS = 8, HI = 4,
     -- the painted worlds kept at once (each ~6 MB of pictures): the oldest let go past it
     KEEP = 2 }
   function W.painted(world) return WW ~= nil and world ~= nil and WW.WORLDS[world] ~= nil end
@@ -246,10 +247,27 @@ return function(mod, deps)
     pcall(img.setWrap, img, "repeat", "repeat")
     return img
   end
+  -- `cur` (the wallpaper drawn SEAM wider on the left, at f pixels a pixel) into `into` (256 f x
+  -- 160 f): the middle 256, its last SEAM columns fading into the columns left of the start
+  -- (column c from cur's column c - 256 + seam: world x c - 256)
+  local function seamInto(G, cur, f, into)
+    local seam = W.PAINT.SEAM * f
+    G.setCanvas(into)
+    G.clear(0, 0, 0, 1)
+    G.setColor(1, 1, 1, 1)
+    G.draw(cur, -seam, 0)
+    for c = 0, seam - 1 do
+      G.setScissor(256 * f - seam + c, 0, 1, 160 * f)
+      G.setColor(1, 1, 1, (c + 1) / seam)
+      G.draw(cur, 256 * f - seam, 0)
+    end
+    G.setScissor()
+  end
   -- the flat wallpaper (256 x 160) of a painted world: its sky picture over the horizon, its floor
   -- in perspective under it, hazing into the horizon. Made PAINT.SS times as big and halved down
   -- (each halving a 2 x 2 average), so the sky's shrinking and the floor's far rows do not alias;
-  -- drawn a SEAM wider on the left, so the wrap at 256 can fade into what lies left of the start
+  -- drawn a SEAM wider on the left, so the wrap at 256 can fade into what lies left of the start.
+  -- Returns its copy at PAINT.HI times the size (an Image), or nil
   local function composeWallpaper(G, def, skyImg, groundImg, into)
     local P = W.PAINT
     local S = P.SS
@@ -293,11 +311,27 @@ return function(mod, deps)
       G.setColor(hz[1], hz[2], hz[3], math.exp(-i / (P.HAZE_ROWS * S * 0.32)))
       G.rectangle("fill", 0, hzn * S + i, tw * S, 1)
     end
-    -- (halved down to the wallpaper's size)
-    local cur, cw, ch = big, tw * S, 160 * S
-    while cw > tw do
-      cw, ch = cw / 2, ch / 2
-      local half = G.newCanvas(cw, ch, { dpiscale = 1 })
+    -- (a frame between the parts: the caller is a job's coroutine)
+    local function pause()
+      G.setCanvas()
+      G.pop()
+      coroutine.yield()
+      G.push("all")
+      G.origin()
+    end
+    pause()
+    -- (halved down to the wallpaper's size, the larger copy taken on the way)
+    local cur, f = big, S
+    local hi
+    while true do
+      if f == P.HI and not hi then
+        hi = G.newCanvas(256 * f, 160 * f, { dpiscale = 1 })
+        seamInto(G, cur, f, hi)
+        pause()
+      end
+      if f <= 1 then break end
+      f = f / 2
+      local half = G.newCanvas(tw * f, 160 * f, { dpiscale = 1 })
       half:setFilter("linear", "linear")
       G.setCanvas(half)
       G.clear(0, 0, 0, 1)
@@ -306,19 +340,14 @@ return function(mod, deps)
       cur:release()
       cur = half
     end
-    -- the wallpaper: the middle 256, its last SEAM columns fading into the columns left of the
-    -- start (wallpaper column c from cur's column c - 256 + seam: world x c - 256)
-    G.setCanvas(into)
-    G.clear(0, 0, 0, 1)
-    G.setColor(1, 1, 1, 1)
-    G.draw(cur, -seam, 0)
-    for c = 0, seam - 1 do
-      G.setScissor(256 - seam + c, 0, 1, 160)
-      G.setColor(1, 1, 1, (c + 1) / seam)
-      G.draw(cur, 256 - seam, 0)
-    end
+    seamInto(G, cur, 1, into)
+    G.setCanvas()
     G.pop()
     cur:release()
+    coroutine.yield()
+    local hiImg = hi and imageOf(hi) or nil
+    if hi then hi:release() end
+    return hiImg
   end
   local function paintShadow(G, def, s)
     local f = def.shadow
@@ -371,15 +400,18 @@ return function(mod, deps)
   local function colourJob(G, color)
     local bg = G.newCanvas(256, 160, { dpiscale = 1 })
     local sky = G.newCanvas(256 * W.SKY_K, W.SKY_H * W.SKY_K, { dpiscale = 1 })
+    local HI = W.PAINT.HI
+    local hi = G.newCanvas(256 * HI, 160 * HI, { dpiscale = 1 })
     G.push("all")
     G.origin()
     G.setCanvas(bg); G.clear(0, 0, 0, 1); wallpaper(G, color)
     G.setCanvas(sky); G.clear(0, 0, 0, 1); wallpaper(G, color, W.SKY_H, W.SKY_H, W.SKY_K)
+    G.setCanvas(hi); G.clear(0, 0, 0, 1); wallpaper(G, color, nil, nil, HI)
     G.setCanvas()
     G.pop()
     local e = sheetFrom(G, bg, function(G2, s) shadow(G2, color, s) end)
-    if e then e.sky = imageOf(sky) end
-    bg:release(); sky:release()
+    if e then e.sky, e.wallpaper = imageOf(sky), imageOf(hi) end
+    bg:release(); sky:release(); hi:release()
     return e
   end
   -- a picture of the mod's (a backdrop): an Image, mipmapped and repeating when `tile`; nil when
@@ -417,12 +449,12 @@ return function(mod, deps)
     -- (the wallpaper and pads in the backdrop's haze)
     local look = { haze = b.haze or def.haze, shadow = def.shadow }
     local bg = G.newCanvas(256, 160, { dpiscale = 1 })
-    composeWallpaper(G, look, skyImg, groundImg, bg)
+    local hiImg = composeWallpaper(G, look, skyImg, groundImg, bg)
     coroutine.yield()
     local e = sheetFrom(G, bg, function(G2, s) paintShadow(G2, look, s) end)
     bg:release()
     if not e then return nil end
-    e.sky, e.ground, e.world, e.backdrop = skyImg, groundImg, world, true
+    e.sky, e.ground, e.world, e.backdrop, e.wallpaper = skyImg, groundImg, world, true, hiImg
     return e
   end
   -- an Ultra Beast's world, painted a step a frame (its backdrop's pictures where it has them)
@@ -452,12 +484,12 @@ return function(mod, deps)
     if not groundImg then return nil end
     coroutine.yield()
     local bg = G.newCanvas(256, 160, { dpiscale = 1 })
-    composeWallpaper(G, def, skyImg, groundImg, bg)
+    local hiImg = composeWallpaper(G, def, skyImg, groundImg, bg)
     coroutine.yield()
     local e = sheetFrom(G, bg, function(G2, s) paintShadow(G2, def, s) end)
     bg:release()
     if not e then return nil end
-    e.sky, e.ground, e.world = skyImg, groundImg, world
+    e.sky, e.ground, e.world, e.wallpaper = skyImg, groundImg, world, hiImg
     return e
   end
 
@@ -470,7 +502,7 @@ return function(mod, deps)
       local e = sheets[old]
       sheets[old] = nil
       if e then
-        for _, img in ipairs({ e.sky, e.ground }) do if img and img.release then pcall(img.release, img) end end
+        for _, img in ipairs({ e.sky, e.ground, e.wallpaper or false }) do if img and img.release then pcall(img.release, img) end end
       end
       if W.onDrop then pcall(W.onDrop, "max_raids_ultra_" .. old) end
     end
@@ -529,7 +561,8 @@ return function(mod, deps)
     if e.ground and W.painted(id) then
       local def = WW.WORLDS[id]
       local b = e.backdrop and def.backdrop or def
-      return { sky = e.sky, ground = e.ground, haze = b.haze or def.haze, light = b.light or def.light }
+      return { sky = e.sky, ground = e.ground, haze = b.haze or def.haze, light = b.light or def.light,
+        wallpaper = e.wallpaper }
     end
     color = W.LOOK[color] and color or "blue"
     local L, li = W.LOOK[color], W.LIGHT[color]
@@ -544,7 +577,7 @@ return function(mod, deps)
       }
       W.WV[color] = wv
     end
-    return { sky = e.sky, ground = wv.ground, haze = L.haze, light = wv.light }
+    return { sky = e.sky, ground = wv.ground, haze = L.haze, light = wv.light, wallpaper = e.wallpaper }
   end
 
   -- WoobleView's floor: GROUND of the way from the near floor to the far; LIGHT of the light's colour

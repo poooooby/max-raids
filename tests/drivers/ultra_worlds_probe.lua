@@ -12,6 +12,7 @@
 
 local function body(game, log)
   local U = require("tests.drivers.util")
+  require("mods.max_raids.tests.drivers.no_companion")()
   local dir = os.getenv("SHOT_DIR") or "/tmp/max_raids"
   local function waitFor(pred, limit)
     for _ = 1, limit or 600 do
@@ -105,6 +106,21 @@ local function body(game, log)
       log("the wallpaper saved:", love.filesystem.getSaveDirectory() .. "/ultra_wallpaper_" .. world .. ".png")
       c:release()
     end
+    -- (its larger copy for WoobleView's flat backdrop, saved as made)
+    local hi = sheet and sheet.wallpaper
+    local hw, hh = 0, 0
+    if hi then hw, hh = hi:getDimensions() end
+    check(hw == 256 * UW.PAINT.HI and hh == 160 * UW.PAINT.HI, ("its larger wallpaper (%d x %d)"):format(hw, hh))
+    if hi then
+      local G = love.graphics
+      local c = G.newCanvas(hw, hh, { dpiscale = 1 })
+      G.push("all"); G.origin(); G.setCanvas(c); G.clear(0, 0, 0, 1); G.setColor(1, 1, 1, 1)
+      G.draw(hi, 0, 0); G.setCanvas(); G.pop()
+      c:newImageData():encode("png", "ultra_wallpaper_hi_" .. world .. ".png")
+      c:release()
+    end
+    local spec = UW.worldSpec("white", world)
+    check(spec and spec.wallpaper == hi, "WoobleView's spec carries it")
     -- the battle on it
     local done = { color = "white", world = world, tier = 3, ly = 3000, shiny = 0 }
     local key = R.ultraBoss and R.ultraBoss(done)
