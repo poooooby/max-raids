@@ -4406,17 +4406,21 @@ return function(mod, deps)
   local cardRowBoxes = {}
   Rd.cardWhere = cardWhere
 
-  -- an item's bag icon (24 px), size px across: the FireRed bag's pictures, else Emerald's, else a dot
-  local function itemIcon(G, id, x, y, size, rgb)
+  -- an item's bag icon (24 px), size px across: the FireRed bag's pictures, else Emerald's, else a dot.
+  -- alpha: 1 when not given
+  local function itemIcon(G, id, x, y, size, rgb, alpha)
+    alpha = alpha or 1
     local BC = engine("src.ui.game3.bag_chrome")
     local img = BC and BC.iconImage and select(2, pcall(BC.iconImage, id)) or nil
     if type(img) == "userdata" then
-      G.setColor(1, 1, 1, 1)
+      G.setColor(1, 1, 1, alpha)
       G.draw(img, x, y, 0, size / 24, size / 24)
       return
     end
     local RB = engine("src.ui.game3.rse.bag_chrome")
     if RB and RB.drawItemIcon and RB.manifest and select(2, pcall(RB.manifest)) then
+      -- (it sets its own colour, whole: nothing until the rest is)
+      if alpha < 1 then return end
       G.push()
       G.translate(x, y)
       G.scale(size / 24, size / 24)
@@ -4425,7 +4429,7 @@ return function(mod, deps)
       if ok then return end
     end
     local c = rgb or { 0.35, 0.55, 0.9 }
-    G.setColor(c[1], c[2], c[3], 1)
+    G.setColor(c[1], c[2], c[3], alpha)
     G.circle("fill", x + size / 2, y + size / 2, size * 0.38, 16)
   end
   Rd.itemIcon = itemIcon
@@ -4554,7 +4558,7 @@ return function(mod, deps)
       if sel then
         G.setColor(0, 0, 0, a)
         G.rectangle("fill", lx, cy - rh * 0.36, lw, rh * 0.72, rh * 0.36, rh * 0.36)
-        chevron(G, lx - rh * 0.3, cy, rh * 0.4)
+        if a >= 1 then chevron(G, lx - rh * 0.3, cy, rh * 0.4) end
       end
       if it.money then
         -- (Gold Rush's coins: a coin, the amount)
@@ -4566,7 +4570,7 @@ return function(mod, deps)
         G.setColor(1, 0.95, 0.6, a)
         G.circle("fill", cx - r0 * 0.3, cy - r0 * 0.3, r0 * 0.3, 12)
       else
-        itemIcon(G, it.id, lx + rh * 0.35, cy - rh * 0.3, rh * 0.6)
+        itemIcon(G, it.id, lx + rh * 0.35, cy - rh * 0.3, rh * 0.6, nil, a)
       end
       G.setColor(1, 1, 1, a)
       G.print(it.name or "?", lx + rh * 1.05, cy - fR:getHeight() / 2)
