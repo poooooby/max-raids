@@ -1043,6 +1043,14 @@ return function(mod)
       toggle = function() return DmaxUi.toggleDynamax() == true end,
       host = function(fn) DmaxUi.cardHost = type(fn) == "function" and fn or nil end,
     }
+    -- dynamaxShown(battler) -> whether it stands Dynamaxed now, as its HP box's mark goes ; whether it
+    -- is a Gigantamax. For a mod that draws the HP boxes itself (WoobOS's Battle UI)
+    mod.exports.dynamaxShown = function(battler)
+      if type(battler) ~= "table" or not DmaxUi.shownGiant then return false, false end
+      local ok, on = pcall(DmaxUi.shownGiant, battler)
+      local rec = battler.__mrDmax
+      return ok and on == true, type(rec) == "table" and rec.gmax and true or false
+    end
   end
   -- the raid API for other mods (docs/RAID_API.md): connect(mod) -> a handle for its bosses, dens
   -- and raids

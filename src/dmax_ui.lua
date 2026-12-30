@@ -1494,6 +1494,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
         local v = okI and id ~= nil and Dm.vis[id]
         return v and (v.k or 1) > 1.01 or false
       end
+      U.shownGiant = shownGiant
       local hdraw = Healthbox.draw
       Healthbox.draw = function(side, battler, o, ...)
         inside = inside + 1
