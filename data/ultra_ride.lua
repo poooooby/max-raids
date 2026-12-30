@@ -102,12 +102,23 @@ U.BOSSES = {
 }
 -- how often each world is behind a hole of its colour (Serebii: its Ultra Beast common 3, uncommon
 -- 2, rare 1; a world not listed 1)
+-- who lives there in a game that ends before the Ultra Beasts (HeartGold, SoulSilver)
+U.NO_BEASTS = {
+  deep_sea = { "TENTACRUEL", "LANTURN", "HUNTAIL", "RELICANTH" },
+  jungle = { "HERACROSS", "YANMEGA", "TANGROWTH", "TOXICROAK" },
+  desert = { "FLYGON", "CACTURNE", "HIPPOWDON", "GLISCOR" },
+  plant = { "ELECTIVIRE", "MAGNEZONE", "LUXRAY", "AMPHAROS" },
+  forest = { "LEAFEON", "BRELOOM", "SHIFTRY", "SCIZOR" },
+  crater = { "MAGMORTAR", "CLAYDOL", "METAGROSS", "HOUNDOOM" },
+  ruin = { "SNORLAX", "HONCHKROW", "SPIRITOMB", "ABSOL" },
+}
 U.WORLD_W = { deep_sea = 3, jungle = 3, desert = 3, plant = 2, forest = 2, crater = 2, ruin = 1 }
 
 -- the rider: by the game's version (Ruby / FireRed Solgaleo, Sapphire / LeafGreen Lunala, Emerald
 -- by the trainer id's last bit); the den screen can switch it
 U.RIDERS = { "solgaleo", "lunala" }
-U.RIDER_BY_VERSION = { ruby = "solgaleo", firered = "solgaleo", sapphire = "lunala", leafgreen = "lunala" }
+U.RIDER_BY_VERSION = { ruby = "solgaleo", firered = "solgaleo", sapphire = "lunala", leafgreen = "lunala",
+  heartgold = "solgaleo", soulsilver = "lunala" }
 -- each rider while riding: its animation (played faster the faster it goes, ANIM_K), its size
 -- (metres across its largest side), the camera BACK behind it and UP over it, looking ahead at LOOK x
 -- UP over the rider's line (Lunala from higher and looking further down: its wings are flat, seen

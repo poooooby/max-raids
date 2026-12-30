@@ -593,7 +593,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   local function menuCard(G, w, h, u, r, c)
     local m = r.denMenu
     local where = Den.where
-    if not m or r.denParty then clear(where.menu); return nil end
+    if not m or r.denParty or r.denBox then clear(where.menu); return nil end
     local s = where.slots[m.slot]
     if not s then clear(where.menu); return nil end
     local rowH, gap = 28 * u, 5 * u
@@ -625,6 +625,82 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     return focus
   end
 
+  -- a sheet's ground over the dimmed lobby, its question at the top
+  local function sheetGround(G, w, h, u, slot, x0, x1, top, bottom)
+    G.setColor(0, 0, 0, 0.45)
+    G.rectangle("fill", 0, 0, w, h)
+    local dp = deepNow
+    G.setColor(dp[1] * 0.35 + 0.03, dp[2] * 0.35 + 0.02, dp[3] * 0.35 + 0.03, 1)
+    G.rectangle("fill", x0, top, x1 - x0, bottom - top, 14 * u, 14 * u)
+    local o = look(0.07, 0.03, 0.07, 0.6)
+    o.shadow, o.rim, o.drop = 0.6, 0.35, 8
+    UI.glass(G, x0, top, x1 - x0, bottom - top, 14 * u, o)
+    UI.plain(G, T("Who goes in slot %d?", slot), x0 + 14 * u, top + 10 * u, 13 * u, true, 1, 1, 1, 1)
+  end
+
+  -- a box of the PC: its name between two arrows, thirty places six across, the one under the cursor
+  -- named at the foot
+  local function boxSheet(G, w, h, u, r, c, x0, x1, top, bottom)
+    local b, where = r.denBox, Den.where
+    if not b then return nil end
+    sheetGround(G, w, h, u, b.slot, x0, x1, top, bottom)
+    local store, sw = b.store, x1 - x0
+    local backH = 30 * u
+    -- the box's name and its arrows, on the question's row's right
+    local nameY, aw = top + 32 * u, 26 * u
+    local pv = rset(where.boxPrev, x0 + 10 * u, nameY, aw, 22 * u)
+    local nx = rset(where.boxNext, x1 - 10 * u - aw, nameY, aw, 22 * u)
+    for s = -1, 1, 2 do
+      local t = s < 0 and pv or nx
+      local o = look(0.14, 0.07, 0.14, 0.8)
+      o.shadow, o.rim, o.drop, o.blur = 0.2, 0.3, 2, 4
+      UI.glass(G, t.x, t.y, t.w, t.h, t.h / 2, o)
+      local mx, my, k = t.x + t.w / 2, t.y + t.h / 2, 4 * u
+      G.setColor(1, 1, 1, 0.9)
+      G.setLineWidth(max(1, 1.8 * u))
+      G.line(mx - s * k * 0.5, my - k, mx + s * k * 0.5, my, mx - s * k * 0.5, my + k)
+    end
+    G.setLineWidth(1)
+    local nf = UI.font(12 * u, true)
+    UI.plain(G, store.name(b.box), x0, nameY + (22 * u - nf:getHeight()) / 2, 12 * u, true, 1, 1, 1, 1, "center", sw)
+    -- the places
+    local gy = nameY + 28 * u
+    local cw = (sw - 20 * u) / 6
+    local ch = (bottom - 16 * u - backH - gy) / (store.size / 6)
+    local focus
+    for j = 1, store.size do
+      local t = rset(where.box[j] or {}, x0 + 10 * u + ((j - 1) % 6) * cw + 2 * u, gy + floor((j - 1) / 6) * ch + 1.5 * u, cw - 4 * u, ch - 3 * u)
+      where.box[j] = t
+      local mon, sel = store.at(b.box, j), b.cursor == j
+      local live = mon and Den.canFight(mon)
+      G.setColor(1, 1, 1, sel and 0.2 or mon and 0.09 or 0.035)
+      G.rectangle("fill", t.x, t.y, t.w, t.h, 6 * u, 6 * u)
+      if mon then
+        Den.drawIcon(G, mon, t.x + t.w / 2, t.y + t.h * 0.46, min(t.h * 1.15, t.w), sel and live, r.t)
+        if not live then
+          G.setColor(deepNow[1] * 0.35, deepNow[2] * 0.35, deepNow[3] * 0.35, 0.6)
+          G.rectangle("fill", t.x, t.y, t.w, t.h, 6 * u, 6 * u)
+        end
+      end
+      if sel then focus = t end
+    end
+    local bt = rset(where.partyBack, x1 - 10 * u - 110 * u, bottom - 8 * u - backH, 110 * u, backH)
+    button(G, bt, u, T("Back"), "B", "dark", c, true, false, nil, r)
+    -- who is under the cursor
+    local mon = store.at(b.box, b.cursor)
+    if mon then
+      local f = UI.font(12.5 * u, true)
+      local ty = bt.y + (backH - f:getHeight()) / 2
+      local name = Den.nameOf(mon)
+      UI.plain(G, name, x0 + 14 * u, ty, 12.5 * u, true, 1, 1, 1, 1)
+      if not mon.isEgg then
+        UI.plain(G, Den.canFight(mon) and T("Lv. %d", mon.level or 1) or T("Fainted"), x0 + 14 * u + f:getWidth(name) + 10 * u, ty + 1.5 * u,
+          10.5 * u, true, 0.88, 0.84, 0.9, 1)
+      end
+    end
+    return focus
+  end
+
   local function partySheet(G, w, h, u, r, c, x0, x1, top, bottom)
     local p = r.denParty
     local where = Den.where
@@ -632,16 +708,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     rset(where.partyBack, 0, 0, 0, 0)
     if not p then return nil end
     -- (the lobby dimmed under it, the sheet on a solid backing)
-    G.setColor(0, 0, 0, 0.45)
-    G.rectangle("fill", 0, 0, w, h)
     local sw = x1 - x0
-    local dp = deepNow
-    G.setColor(dp[1] * 0.35 + 0.03, dp[2] * 0.35 + 0.02, dp[3] * 0.35 + 0.03, 1)
-    G.rectangle("fill", x0, top, sw, bottom - top, 14 * u, 14 * u)
-    local o = look(0.07, 0.03, 0.07, 0.6)
-    o.shadow, o.rim, o.drop = 0.6, 0.35, 8
-    UI.glass(G, x0, top, sw, bottom - top, 14 * u, o)
-    UI.plain(G, T("Who goes in slot %d?", p.slot), x0 + 14 * u, top + 10 * u, 13 * u, true, 1, 1, 1, 1)
+    sheetGround(G, w, h, u, p.slot, x0, x1, top, bottom)
     local n = #r.party
     local backH = 30 * u
     local listTop = top + 32 * u
@@ -721,7 +789,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     local footH = 30 * u
     local footY = h - footH
     local bottom = footY - 10 * u
-    local menus = r.denMenu or r.denParty
+    local menus = r.denMenu or r.denParty or r.denBox
     local focusOn, focusRad = nil, 0
 
     -- the left: the boss's card, the stage, the rule (a quiet den: its words)
@@ -794,7 +862,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         local col, row = (i - 1) % 2, floor((i - 1) / 2)
         local st = rset(where.slots[i] or {}, rx0 + col * (cw + gap), y0 + row * (sh + gap) + (1 - A) * E.RISE * u, cw, sh)
         where.slots[i] = st
-        local on = (r.cursor == i and not r.denParty) or (r.denMenu and r.denMenu.slot == i)
+        local on = (r.cursor == i and not (r.denParty or r.denBox)) or (r.denMenu and r.denMenu.slot == i)
         slotCard(G, st, u, i, r.slots[i], on and true or false, not menus, r, c)
         if r.cursor == i and not menus then focusOn, focusRad = st, 12 * u end
       end
@@ -823,6 +891,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       if mf then focusOn, focusRad = mf, mf.h / 2 end
       local pf = partySheet(G, w, h, u, r, c, rx0 - 6 * u, rx1, H + 8 * u, bottom)
       if pf then focusOn, focusRad = pf, pf.h / 2 end
+      local bf = boxSheet(G, w, h, u, r, c, rx0 - 6 * u, rx1, H + 8 * u, bottom)
+      if bf then focusOn, focusRad = bf, 6 * u end
     end
 
     -- the focus ring on the cursor's piece

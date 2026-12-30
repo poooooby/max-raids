@@ -4,6 +4,10 @@ CLAUDE.md
 README.md
 .gitignore
 tests/dens_test.lua
+tests/drivers/hg_dens_probe.lua
+tests/drivers/hg_dmax_probe.lua
+tests/drivers/hg_raid_probe.lua
+tests/drivers/hg_ultra_probe.lua
 tests/pad_hide_test.lua
 tests/ultra_model_test.lua
 tests/drivers/ultra_portal_probe.lua

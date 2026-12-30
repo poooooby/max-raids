@@ -37,7 +37,7 @@ return function(mod, deps)
   local function engine()
     if E.Battle then return E end
     local function req(n) local ok, m = pcall(require, n); return ok and type(m) == "table" and m or nil end
-    E.Battle = req("src.core.game3.battle")
+    E.Battle = deps.battle or req("src.core.game3.battle")
     E.CatchSeq = req("src.core.game3.battle.catch_seq")
     E.Audio = req("src.core.game3.audio")
     E.Se = req("src.core.game3.se_ids")

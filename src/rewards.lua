@@ -15,6 +15,9 @@ return function(mod, deps)
   local R = N.RAID
   local floor, max, min, ceil = math.floor, math.max, math.min, math.ceil
   local Rw = {}
+  -- (the TMs' item numbers: Gen 3's 50, HeartGold's 92)
+  local TM_FIRST, TM_LAST = 289, 338
+  if deps.gen4 then TM_FIRST, TM_LAST = 328, 419 end
 
   -- the words' language (src/i18n.lua; deps.T): English as it is without it
   local function plainWords(s, ...) if select("#", ...) > 0 then return s:format(...) end return s end
@@ -55,10 +58,10 @@ return function(mod, deps)
   function Rw.itemName(id)
     -- a TM by its number and move, as Sword / Shield names its TRs ("TM42 Facade")
     local n = tonumber(id)
-    if n and n >= 289 and n <= 338 and Pokemon and Pokemon.moveFromTmItem and Rw.battle and Rw.battle.move then
+    if n and n >= TM_FIRST and n <= TM_LAST and Pokemon and Pokemon.moveFromTmItem and Rw.battle and Rw.battle.move then
       local okM, move = pcall(Pokemon.moveFromTmItem, n)
       local okB, mv = pcall(Rw.battle.move, move)
-      if okM and okB and type(mv) == "table" and mv.name then return T("TM%02d %s", n - 288, mv.name) end
+      if okM and okB and type(mv) == "table" and mv.name then return T("TM%02d %s", n - TM_FIRST + 1, mv.name) end
     end
     if ItemsData and ItemsData.displayName then
       local ok, nm = pcall(ItemsData.displayName, id)
@@ -217,6 +220,39 @@ return function(mod, deps)
     return nil
   end
 
+  -- a caught Pokemon on HeartGold: its personality worked out first (the boss's gender, shininess and,
+  -- fixed by its record, nature and ability), then given by the game's own catch (src/gen4/mons.lua)
+  function Rw.throwGen4(b, species, level, ball, rng, ivs, gender, shiny)
+    local s = session()
+    if not (s and species) then return false, "no species" end
+    local like = { otId = s.trainerId, otSecretId = s.secretId, personality = 0 }
+    local nature = Rw.battle and Rw.battle.natureId and Rw.battle.natureId(b.nature) or nil
+    if nature == nil then nature = rng and rng(0, 24) or math.random(0, 24) end
+    local bit = b.ability and Rw.abilitySlot(species, b.ability) or nil
+    Rw.shapePersonality(like, species, gender, nature, bit, shiny, rng)
+    local mon, toPC = deps.gen4.catch({ species = species, level = level, pid = like.personality, ivs = ivs, ball = ball.item })
+    if not mon then
+      mod.log:warn("the caught Pokemon could not be given: %s", tostring(toPC))
+      return false, "no room"
+    end
+    Rw.markDynamax(b, mon, rng)
+    return true, { name = Pokemon.displayName(mon), toPC = toPC, mon = mon }
+  end
+
+  -- a catch's Dynamax marks, as Sword / Shield's raid catches: a Dynamax Level by the stars, and the
+  -- G-Max Factor from a Gigantamax boss (National Dex's, when it has them, HeartGold's own there; a
+  -- record may say)
+  function Rw.markDynamax(b, mon, rng)
+    local dx = Rw.dynamax()
+    if not dx then return end
+    local okL, lv = pcall(dx.raidStartLevel, b.stars, rng)
+    if okL then pcall(dx.setLevel, mon, lv) end
+    local okG, move = pcall(dx.gmaxMoveOf, mon)
+    local factor = b.gmaxFactor
+    if factor == nil then factor = not b.dyna end
+    if factor and okG and move then pcall(dx.setFactor, mon, true) end
+  end
+
   function Rw.throw(key, level, ball, rng, ivs, gender, shiny, sure)
     local s = session()
     local b = Bosses[key]
@@ -229,6 +265,7 @@ return function(mod, deps)
     -- (a Dynamax boss carries its own species, its form among them)
     local species = b.slot or (Pokemon and Pokemon.speciesFromNational and select(2, pcall(Pokemon.speciesFromNational, b.national)))
     species = tonumber(species)
+    if deps.gen4 then return Rw.throwGen4(b, species, level, ball, rng, ivs, gender, shiny == true) end
     if not (species and Party and Party.giveMonToPlayer) then return false, "no species" end
     local ok, code, mon = pcall(Party.giveMonToPlayer, s, species, level)
     if not ok or code == Party.MON_CANT_GIVE or not mon then return false, "no room" end
@@ -251,17 +288,7 @@ return function(mod, deps)
       -- (shiny as the raid's boss was, and only then)
       Rw.setShiny(mon, shiny == true, rng)
     end
-    -- its Dynamax marks, as Sword / Shield's raid catches: a Dynamax Level by the stars, and the
-    -- G-Max Factor from a Gigantamax boss (National Dex's, when it has them; a record may say)
-    local dx = Rw.dynamax()
-    if dx then
-      local okL, lv = pcall(dx.raidStartLevel, b.stars, rng)
-      if okL then pcall(dx.setLevel, mon, lv) end
-      local okG, move = pcall(dx.gmaxMoveOf, mon)
-      local factor = b.gmaxFactor
-      if factor == nil then factor = not b.dyna end
-      if factor and okG and move then pcall(dx.setFactor, mon, true) end
-    end
+    Rw.markDynamax(b, mon, rng)
     if Dex and Dex.registerCapture and s.dex then pcall(Dex.registerCapture, s.dex, species, s, mon.personality) end
     local name = b.name
     if Pokemon and Pokemon.displayName then
@@ -285,6 +312,7 @@ return function(mod, deps)
   -- items' numbers), or nil on an older one
   function Rw.dynamax()
     if Rw.dynamaxStub ~= nil then return Rw.dynamaxStub or nil end
+    if deps.gen4 then return deps.gen4.dynamax end
     local ok, d = pcall(mod.find, mod, "national_dex_gen3")
     local dx = ok and type(d) == "table" and d.exports and d.exports.dynamax
     return type(dx) == "table" and dx or nil
@@ -297,7 +325,7 @@ return function(mod, deps)
     tmList = {}
     local Bt = Rw.battle
     if not (Pokemon and Pokemon.moveFromTmItem and Bt and Bt.move) then return tmList end
-    for id = 289, 338 do
+    for id = TM_FIRST, TM_LAST do
       local okM, move = pcall(Pokemon.moveFromTmItem, id)
       local okB, mv = pcall(Bt.move, move)
       if okM and move and okB and type(mv) == "table" and not mv.status and (tonumber(mv.power) or 0) > 0 then

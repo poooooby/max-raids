@@ -147,7 +147,8 @@ return function(mod, deps)
       tiers = {}
       for _, key in ipairs(Bosses.ORDER or {}) do
         local b = Bosses[key]
-        if b then
+        -- (a game whose Pokemon end at a number: only the forms of those it has)
+        if b and (not deps.lastSpecies or b.national <= deps.lastSpecies) then
           tiers[b.stars] = tiers[b.stars] or {}
           table.insert(tiers[b.stars], key)
         end
@@ -172,12 +173,14 @@ return function(mod, deps)
     if not den.boss then
       den.rare = true
       local list = Dn.tier(den.stars)
+      -- (none of this tier there: the nearest lower one)
+      for s = den.stars - 1, 1, -1 do if #list == 0 then list, den.stars = Dn.tier(s), s end end
       den.boss = list[rnd(1, max(1, #list))]
     end
     -- (an Ultra Wormhole instead, from U.BADGES badges: drawn last, so a den's raid rolls as before)
     den.ultra = nil
     local U = D.ULTRA
-    if U and (tonumber(badges) or 0) >= U.BADGES and rnd() < U.CHANCE then
+    if U and not deps.noUltra and (tonumber(badges) or 0) >= U.BADGES and rnd() < U.CHANCE then
       den.ultra = U.COLORS[rnd(1, #U.COLORS)]
       den.stars, den.boss, den.rare = nil, nil, nil
     end
@@ -232,6 +235,7 @@ return function(mod, deps)
 
   -- gym badges held (the version's badge flags)
   function Dn.badges()
+    if deps.gen4 then return min(8, deps.gen4.badges()) end
     local Flags = engine("src.core.game3.scripting.flags")
     local Space = engine("src.core.game3.scripting.space")
     local Profile = engine("src.core.game3.profile")
@@ -272,6 +276,8 @@ return function(mod, deps)
     return mapId:find("ROUTE", 1, true) ~= nil
   end
   Dn.isRoute = isRoute
+  -- (drivers) a map's saved dens
+  function Dn.list(mapId) return saved()[mapId] end
 
   -- the cells kept free of dens on the current map: every object's wander area (its start, ±
   -- rangeX / rangeY, + RESERVE_PAD); for a trainer, its lines of sight from anywhere in that area,
@@ -323,6 +329,7 @@ return function(mod, deps)
 
   -- the current map's view for placing dens, through the engine's collision (the active map)
   local function viewOf(mapId, def)
+    if deps.gen4 then return deps.gen4.denView(mapId) end
     local C = engine("src.core.game3.collision")
     local Objects = engine("src.core.game3.objects")
     local Enc = engine("src.core.game3.encounters")
@@ -398,6 +405,12 @@ return function(mod, deps)
 
   -- spawned this field session: [mapId][i] = the object's id
   local spawned = {}
+  local STAY = not deps.gen4 and "MOVEMENT_TYPE_FACE_DOWN" or nil
+  -- (the field not running yet, or held by a script or a fade: asked again next step)
+  local function notYet(why)
+    why = tostring(why)
+    return why:find("overworld", 1, true) ~= nil or why:find("busy", 1, true) ~= nil
+  end
   local function alive(mapId, id)
     local Objects = engine("src.core.game3.objects")
     for _, def in ipairs(Objects and Objects.runtimeByMap and Objects.runtimeByMap[mapId] or {}) do
@@ -540,14 +553,19 @@ return function(mod, deps)
           end
         else
           local newId, why = mod.world:spawnNpc(mapId, { x = den.x, y = den.y, sprite = spriteFor(den),
-            movement = "MOVEMENT_TYPE_FACE_DOWN", facing = "down" })
-          if newId then extSpawned[key] = newId
-          elseif tostring(why):find("overworld", 1, true) then retry = true
+            movement = STAY, facing = "down" })
+          if newId then
+            extSpawned[key] = newId
+            if deps.gen4 then deps.gen4.answers(mapId, newId) end
+          elseif notYet(why) then retry = true
           else mod.log:warn("den %s (#%d on %s) not placed: %s", key, i, mapId, tostring(why)) end
         end
       else
         local h = mod.world:npc(mapId, id)
-        if h and h.setAppearance then pcall(h.setAppearance, h, spriteFor(den)) end
+        if h and h.setAppearance then
+          local okA, done, why = pcall(h.setAppearance, h, spriteFor(den))
+          if okA and not done and why and notYet(why) then retry = true end
+        end
       end
     end
     if retry then return nil end
@@ -587,7 +605,7 @@ return function(mod, deps)
       Dn.placedWith = Dn.placedWith or {}
       Dn.placedWith[mapId] = nres
       for _, p in ipairs(Dn.pick(view, seedOf(tostring(trainerId()) .. ":" .. mapId))) do
-        list[#list + 1] = { x = p.x, y = p.y, pass = p.pass }
+        list[#list + 1] = { x = p.x + (view.x0 or 0), y = p.y + (view.y0 or 0), pass = p.pass }
       end
       all[mapId] = list
       mod.save:set("dens", all)
@@ -605,13 +623,18 @@ return function(mod, deps)
       local id = spawned[mapId][i]
       if not (id and alive(mapId, id)) then
         local newId, why = mod.world:spawnNpc(mapId, { x = den.x, y = den.y, sprite = spriteFor(den),
-          movement = "MOVEMENT_TYPE_FACE_DOWN", facing = "down" })
-        if newId then spawned[mapId][i] = newId
-        elseif tostring(why):find("overworld", 1, true) then retry = true
+          movement = STAY, facing = "down" })
+        if newId then
+          spawned[mapId][i] = newId
+          if deps.gen4 then deps.gen4.answers(mapId, newId) end
+        elseif notYet(why) then retry = true
         else mod.log:warn("den %s #%d not placed: %s", mapId, i, tostring(why)) end
       else
         local h = mod.world:npc(mapId, id)
-        if h and h.setAppearance then pcall(h.setAppearance, h, spriteFor(den)) end
+        if h and h.setAppearance then
+          local okA, done, why = pcall(h.setAppearance, h, spriteFor(den))
+          if okA and not done and why and notYet(why) then retry = true end
+        end
       end
     end
     if retry then return nil end
@@ -730,6 +753,8 @@ return function(mod, deps)
       spoken = true
       if watch then watch.stage, watch.quiet = "words", 0 end
       if FieldView then FieldView.cameraPanX, FieldView.cameraPanY = 0, 0 end
+      -- (HeartGold's words need the player let go: their script holds them itself)
+      if deps.gen4 and Field and Field.unlock then pcall(Field.unlock, "max_raids_awaken") end
       local rows = {}
       for _, t in ipairs(A.WORDS) do rows[#rows + 1] = { "text", T.game(t) } end
       -- (and what comes with it: the Dynamax Band, main's deps.gift - script rows)
@@ -776,7 +801,8 @@ return function(mod, deps)
     if den.ext and den.ext.key and extByKey[den.ext.key] == den then extStore(den)
     elseif den.transient then return
     else mod.save:set("dens", saved()) end
-    Dn.ensure()
+    -- (its look changed now, or once the field runs again)
+    if Dn.ensure() == nil then Dn.pending = true end
   end
 
   -- the den an object id belongs to
@@ -892,41 +918,57 @@ return function(mod, deps)
     return svActors
   end
   local beamCards = {}  -- style -> { canvas, w, h, t }
+  local cardWanted = {} -- (HeartGold) style -> true: a beam of it was asked for in the last picture
+  -- (HeartGold: the wormhole's picture, PORTAL.SIZE across, its foot the cell's)
+  local function drawPortalCard(G, w, h, color, t)
+    local P = Dn.PORTAL
+    local c = P.COLORS[color] or P.COLORS.white
+    G.setColor(c[1], c[2], c[3], 0.22 + 0.05 * math.sin(t * 3))
+    G.ellipse("fill", w / 2, h - 3, 11, 3)
+    Dn.drawPortal(G, w / 2, h - P.LIFT - 1, P.SIZE, color, t)
+    G.setColor(1, 1, 1, 1)
+  end
   local function beamCardSize(st)
+    if type(st) == "string" then return Dn.PORTAL.SIZE, math.ceil(Dn.PORTAL.LIFT + Dn.PORTAL.SIZE / 2) + 2 end
     return 2 * math.ceil(10 * st.width) + 4, st.height + 8
   end
-  -- (each step while SuperVoxel69 draws the field: the beams on the map drawn into their cards)
+  -- (each step while SuperVoxel69 draws the field, and always on HeartGold: the beams on the map drawn into their cards)
   local function stepBeamCards()
-    local sv = voxelActors()
-    if not sv then return end
-    local P = engine("src.render.Pipelines")
-    if not (P and P.worldPipeline and P.worldPipeline() == "supervoxel69") then return end
+    if not deps.gen4 then
+      local sv = voxelActors()
+      if not sv then return end
+      local P = engine("src.render.Pipelines")
+      if not (P and P.worldPipeline and P.worldPipeline() == "supervoxel69") then return end
+    end
     local G = love and love.graphics
     if not (G and G.newCanvas) then return end
     local t = love.timer and love.timer.getTime() or 0
-    for _, a in pairs(beams) do
-      local st = a.live and a.style
-      if st then
-        local card = beamCards[st]
-        local w, h = beamCardSize(st)
-        if not card or card.w ~= w or card.h ~= h then
-          local ok, c = pcall(G.newCanvas, w, h, { dpiscale = 1 })
-          if ok and c then
-            c:setFilter("nearest", "nearest")
-            card = { canvas = c, w = w, h = h, spec = { image = c, ox = w / 2, oy = h, scale = 1, shadow = false } }
-            beamCards[st] = card
-          end
-        end
-        if card and card.t ~= t then
-          card.t = t
-          G.push("all")
-          G.origin()
-          G.setCanvas(card.canvas)
-          G.clear(0, 0, 0, 0)
-          drawBeam(G, w / 2, h - 8, st, t)
-          G.pop()
+    local function step(st)
+      local card = beamCards[st]
+      local w, h = beamCardSize(st)
+      if not card or card.w ~= w or card.h ~= h then
+        local ok, c = pcall(G.newCanvas, w, h, { dpiscale = 1 })
+        if ok and c then
+          c:setFilter("nearest", "nearest")
+          card = { canvas = c, w = w, h = h, pose = { image = c, width = w, height = h },
+            spec = { image = c, ox = w / 2, oy = h, scale = 1, shadow = false } }
+          beamCards[st] = card
         end
       end
+      if card and card.t ~= t then
+        card.t = t
+        G.push("all")
+        G.origin()
+        G.setCanvas(card.canvas)
+        G.clear(0, 0, 0, 0)
+        if type(st) == "string" then drawPortalCard(G, w, h, st, t) else drawBeam(G, w / 2, h - 8, st, t) end
+        G.pop()
+      end
+    end
+    for _, a in pairs(beams) do if a.live and a.style then step(a.style) end end
+    for st in pairs(cardWanted) do
+      cardWanted[st] = nil
+      step(st)
     end
   end
   local function beamDraw(self, x, y, camX, camY)
@@ -973,6 +1015,13 @@ return function(mod, deps)
     self.k = k
     return w, P.BEAM_H, k
   end
+  -- a den's beam: its own style, else by its kind (rolled before beams told the two apart: by its boss)
+  local function styleOf(den)
+    if den.beamStyle then return den.beamStyle end
+    local rare = den.rare
+    if rare == nil then rare = not (type(den.boss) == "string" and den.boss:sub(1, 5) == "DYNA:") end
+    return rare and Dn.BEAM_STYLE.purple or Dn.BEAM_STYLE.red
+  end
   local function beamActor(key, den, i)
     local a = beams[key]
     if not a then
@@ -981,18 +1030,54 @@ return function(mod, deps)
       beams[key] = a
     end
     a.x, a.y, a.sortY, a.stars = den.x * 16, den.y * 16, den.y * 16 + 15.5, den.stars
-    if den.beamStyle then
-      a.style = den.beamStyle
-    else
-      -- (a den rolled before beams told the two apart: by its boss)
-      local rare = den.rare
-      if rare == nil then rare = not (type(den.boss) == "string" and den.boss:sub(1, 5) == "DYNA:") end
-      a.style = rare and Dn.BEAM_STYLE.purple or Dn.BEAM_STYLE.red
-    end
+    a.style = styleOf(den)
     a.rare = a.style == Dn.BEAM_STYLE.purple
     a.live = true
     voxelActors()
     return a
+  end
+
+  -- the beams in a field that is one 3D scene (HeartGold's): show(map, x, y, pose) puts a beam's
+  -- picture (its card, drawn each step) up at a cell
+  function Dn.drawField(show)
+    local function one(mapId, den)
+      if not Dn.isLive(den) or den.beamStyle == false then return end
+      -- (an Ultra Wormhole: its portal's picture, by its colour's name)
+      local st = den.ultra or styleOf(den)
+      cardWanted[st] = true
+      local card = beamCards[st]
+      if not card then return end
+      if show(mapId, den.x, den.y, card.pose) then
+        if den.ultra then Dn.portalDraws = (Dn.portalDraws or 0) + 1 else Dn.beamDraws = (Dn.beamDraws or 0) + 1 end
+      end
+    end
+    for mapId, ids in pairs(spawned) do
+      local list = saved()[mapId]
+      for i in pairs(ids) do
+        local den = list and list[i]
+        if den then one(mapId, den) end
+      end
+    end
+    for key in pairs(extSpawned) do
+      local den = extByKey[key]
+      if den then one(den.map, den) end
+    end
+  end
+
+  -- (HeartGold) a den lying on a cell of the field: its outdoors is one grid, so the cell alone tells
+  function Dn.denAt(x, y)
+    for mapId, ids in pairs(spawned) do
+      local list = saved()[mapId]
+      for i in pairs(ids) do
+        local den = list and list[i]
+        if den and den.x == x and den.y == y then return true end
+      end
+    end
+    for key in pairs(extSpawned) do
+      local den = extByKey[key]
+      if den and den.x == x and den.y == y then return true end
+    end
+    return false
   end
 
   -- ------- an Ultra Wormhole: a vortex of light standing on the den's cell, in its colour - spiral
@@ -1225,7 +1310,7 @@ return function(mod, deps)
   function Dn.install()
     -- A on a den
     mod.hooks:wrap("world.talk", function(next, game, eo)
-      local id = eo and eo.def and eo.def.id
+      local id = eo and (eo.def and eo.def.id or eo.id)
       local den = id and Dn.byObject(id)
       if den then
         -- (an Ultra Wormhole: Ultra Space's ride, main's deps.openUltra)
@@ -1237,6 +1322,8 @@ return function(mod, deps)
       end
       return next(game, eo)
     end)
+    -- (HeartGold: over the field's finished picture)
+    if deps.gen4 then deps.gen4.installFieldDraw(Dn.drawField, Dn.denAt) end
     -- the beams: added to the field's actors each frame (engine internals)
     local FieldEffects = engine("src.core.game3.field_effects")
     if FieldEffects and type(FieldEffects.collectActors) == "function" and not FieldEffects._maxRaidsWrapped then

@@ -113,7 +113,7 @@ return function(mod, deps)
     r.slots = {}
     -- (an Ultra Wormhole has no team to pick: its battle is the game's own, with the party; on ENTER)
     if r.ultra then
-      r.cursor, r.denMenu, r.denParty = 5, nil, nil
+      r.cursor, r.denMenu, r.denParty, r.denBox = 5, nil, nil, nil
       return
     end
     for _, row in ipairs(r.party) do
@@ -121,7 +121,7 @@ return function(mod, deps)
       if canFight(row.mon) then r.slots[#r.slots + 1] = row end
     end
     -- (a quiet den: on EXIT, its only button)
-    r.cursor, r.denMenu, r.denParty = r.key and 1 or 6, nil, nil
+    r.cursor, r.denMenu, r.denParty, r.denBox = r.key and 1 or 6, nil, nil, nil
   end
   -- (an Ultra Wormhole: one of the party able to battle)
   function Den.ultraReady(r)
@@ -160,6 +160,47 @@ return function(mod, deps)
     return true
   end
 
+  -- ------- the PC on the den's own screen (HeartGold's boxes; deps.boxes): r.denBox = { slot, store,
+  -- box, cursor }, a box at a time, six across; nothing in it is moved
+  local COLS = 6
+  function Den.openBox(r, slot)
+    local store = deps.boxes and deps.boxes()
+    if not store then return false end
+    r.denBox = { slot = slot, store = store, box = store.active or 1, cursor = 1 }
+    return true
+  end
+  function Den.turnBox(r, by)
+    local b = r.denBox
+    b.box = (b.box - 1 + by) % b.store.count + 1
+  end
+  function Den.pickBox(r, j)
+    local b = r.denBox
+    local mon = b and b.store.at(b.box, j)
+    if not (mon and Den.put(r, b.slot, mon)) then return false end
+    r.denBox, r.denMenu = nil, nil
+    return true
+  end
+  local function boxInput(r, pressed)
+    local b = r.denBox
+    local size = b.store.size
+    local col, row, rows = (b.cursor - 1) % COLS, floor((b.cursor - 1) / COLS), size / COLS
+    if pressed("up") then row = (row - 1) % rows
+    elseif pressed("down") then row = (row + 1) % rows
+    elseif pressed("left") then
+      if col == 0 then Den.turnBox(r, -1) end
+      col = (col - 1) % COLS
+    elseif pressed("right") then
+      if col == COLS - 1 then Den.turnBox(r, 1) end
+      col = (col + 1) % COLS
+    elseif pressed("l") then Den.turnBox(r, -1)
+    elseif pressed("r") then Den.turnBox(r, 1)
+    elseif pressed("a") then
+      if not Den.pickBox(r, b.cursor) then se("SE_FAILURE") end
+      return
+    elseif pressed("b") then r.denBox = nil return end
+    b.cursor = row * COLS + col + 1
+  end
+
   function Den.openMenu(r, i)
     if not ((r.key or r.ultra) and i >= 1 and i <= 4) then return false end
     r.cursor, r.denMenu, r.denParty = i, { slot = i, cursor = 1 }, nil
@@ -176,6 +217,7 @@ return function(mod, deps)
       end
       return true
     elseif what == "pc" then
+      if deps.boxes then return Den.openBox(r, m.slot) end
       if not (Pick and Pick.available()) then return false end
       local raid, slot = r, m.slot
       r.aside = true
@@ -264,6 +306,7 @@ return function(mod, deps)
       elseif pressed("b") then Rd.close() end
       return
     end
+    if r.denBox then return boxInput(r, pressed) end
     local p = r.denParty
     if p then
       local n = #r.party
@@ -301,7 +344,8 @@ return function(mod, deps)
   end
 
   -- ------- touch: the rects of the last draw (window pixels)
-  local where = { slots = {}, start = {}, exit = {}, menu = {}, party = {}, partyBack = {}, crystal = {} }
+  local where = { slots = {}, start = {}, exit = {}, menu = {}, party = {}, partyBack = {}, crystal = {},
+    box = {}, boxPrev = {}, boxNext = {} }
   Den.where = where
   local function inRect(x, y, t) return t and t.w and x >= t.x and x <= t.x + t.w and y >= t.y and y <= t.y + t.h end
   local function rset(t, x, y, w, h) t.x, t.y, t.w, t.h = x, y, w, h; return t end
@@ -310,13 +354,26 @@ return function(mod, deps)
   function Den.pointer(r, ev)
     if ev.phase ~= "released" then return true end
     local x, y = ev.x, ev.y
-    if inRect(x, y, where.crystal) and not (r.denParty or r.denMenu) then
+    if inRect(x, y, where.crystal) and not (r.denParty or r.denMenu or r.denBox) then
       r.cursor = 7
       seven(r)
       return true
     end
     if not (r.key or r.ultra) then
       if inRect(x, y, where.exit) then Rd.close() end
+      return true
+    end
+    if r.denBox then
+      for j, t in ipairs(where.box) do
+        if inRect(x, y, t) then
+          r.denBox.cursor = j
+          if not Den.pickBox(r, j) then se("SE_FAILURE") end
+          return true
+        end
+      end
+      if inRect(x, y, where.boxPrev) then Den.turnBox(r, -1)
+      elseif inRect(x, y, where.boxNext) then Den.turnBox(r, 1)
+      elseif inRect(x, y, where.partyBack) then r.denBox = nil end
       return true
     end
     if r.denParty then
@@ -385,6 +442,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   end
 
   Den.drawIcon, Den.canFight, Den.silhouette, Den.filled = drawIcon, canFight, silhouette, filled
+  Den.nameOf = nameOf
 
   -- the buttons' colours (the battle pad's textured face takes one as its tint and its rim)
   Den.ACCENT = {

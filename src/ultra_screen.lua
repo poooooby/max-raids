@@ -23,6 +23,10 @@ return function(mod, deps)
     yellow = { T.mark("Cave World"), T.mark("Deep caverns glittering with crystal.") },
     white = { T.mark("Ultra Beast worlds"), T.mark("Strange lands where the Ultra Beasts live.") },
   }
+  -- (a game that ends before the Ultra Beasts: HeartGold, SoulSilver)
+  if Rd.noBeasts then
+    US.BEYOND.white = { T.mark("Distant worlds"), T.mark("Strange lands at the far end of Ultra Space.") }
+  end
   US.LIGHT_NAME = {
     red = T.mark("Red light"), blue = T.mark("Blue light"), green = T.mark("Green light"),
     yellow = T.mark("Yellow light"), white = T.mark("White light"),

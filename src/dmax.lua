@@ -56,8 +56,8 @@ return function(mod, deps)
     for _, row in ipairs(rows) do
       local ok, err = pcall(function()
         moves:register(row.id, { id = row.id, name = row.name, index = row.index, type = row.type, power = row.power,
-          accuracy = row.accuracy, pp = row.pp, effect = row.effect, secondaryChance = 0, target = row.target,
-          priority = row.priority, flags = row.flags })
+          accuracy = row.accuracy, pp = row.pp, effect = "NO_ADDITIONAL_EFFECT", secondaryChance = 0,
+          priority = row.priority })
       end)
       if ok then
         n = n + 1
@@ -67,6 +67,29 @@ return function(mod, deps)
       end
     end
     return n
+  end
+  -- the mod API's records carry no target, flags or numbered effect: put on each Max Move as the
+  -- battle reads it (Moves.get answers a table of its own each time); the band a key item that
+  -- cannot be tossed
+  function Dm.finishRows()
+    local Moves, Items = req("src.core.game3.battle.moves"), req("src.core.game3.items_data")
+    if Moves and type(Moves.get) == "function" and not Moves.__mrRows then
+      Moves.__mrRows = true
+      local get = Moves.get
+      local Ids = req("src.core.game3.battle.effect_ids")
+      local setup = Ids and Ids.STATUS_SETUP or {}
+      Moves.get = function(...)
+        local m = get(...)
+        local row = m and byNum[m.numId]
+        if row then
+          m.effect, m.target, m.flags, m._modEffectId = row.effect, row.target, row.flags, nil
+          m.effectId = setup[row.effect]
+        end
+        return m
+      end
+    end
+    local band = Items and type(Items._byId) == "table" and Items._byId[deps.bandIndex or -1]
+    if band then band.importance = 1 end
   end
   function Dm.num(key) local row = byKey and byKey[key] return row and row.index or nil end
   function Dm.isMax(num) local row = byNum[tonumber(num) or -1] return row ~= nil and not row.internal end
@@ -743,6 +766,7 @@ return function(mod, deps)
 
   -- ------- the wraps
 
+  local hitUser, hitSt = nil, nil  -- (the hit being worked out: its user and its battle)
   local quarter = false  -- (a Max Move through Protect: Damage.calc takes a quarter)
   local veilOn = nil     -- (the target's side has G-Max Resonance's veil)
   local doubleOn = false -- (an anti-Dynamax move on a Dynamaxed target)
@@ -779,6 +803,7 @@ return function(mod, deps)
       warn("dynamax: the engine's battle was not found; Dynamax stays off")
       return false
     end
+    pcall(Dm.finishRows)
     -- (a form with HP of its own, while Dynamaxed: WoobleDex asks this copy, the newest)
     local Bx = bx()
     if Bx and Bx.setHpScaler then pcall(Bx.setHpScaler, Dm.hpScale) end
@@ -798,6 +823,7 @@ return function(mod, deps)
     -- a battle's start: its state; its end: every Dynamax undone before the write-back
     local start = E.Battle.start
     E.Battle.start = function(opts, ...)
+      pcall(Dm.finishRows)
       if Dm.ui and Dm.ui.dropGiants then pcall(Dm.ui.dropGiants) end
       for k in pairs(Dm.vis) do Dm.vis[k] = nil end
       for k in pairs(Dm.sel) do Dm.sel[k] = nil end
@@ -975,6 +1001,7 @@ return function(mod, deps)
     local hitRun = Hit and Hit.run
     if hitRun then
       Hit.run = function(M, ...)
+        hitUser, hitSt = M and M.user or nil, M and M.st or nil
         local row = M and byNum[tonumber(M.mnum) or -1]
         local st = M and M.st
         if not (row and isOn(st) and not row.internal) then
@@ -1229,8 +1256,8 @@ return function(mod, deps)
         -- (the side's raised stage on top of the attacker's own: Gen 3's chances by stage)
         local CHANCE = { 16, 8, 4, 3, 2 }
         mod.hooks:wrap("battle.crit", function(next, c, ...)
-          local att = type(c) == "table" and c.attacker or nil
-          local st = type(c) == "table" and c.battle or nil
+          -- (the hook hands out copies: the attacker and the battle as the hit itself has them)
+          local att, st = hitUser, hitSt
           local ad = E.Battle and E.Battle._adapter
           if att and isOn(st) and ad then
             local side = ad:ownSide(att)

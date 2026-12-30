@@ -38,12 +38,14 @@ end
 
 local function listSrc()
   local out = {}
-  local p = io.popen('ls "' .. K.SRC_DIR .. '"')
-  if p then
-    for name in p:lines() do
-      if name:match("%.lua$") and name ~= "i18n.lua" then out[#out + 1] = K.SRC_DIR .. "/" .. name end
+  for _, dir in ipairs({ K.SRC_DIR, K.SRC_DIR .. "/gen4" }) do
+    local p = io.popen('ls "' .. dir .. '"')
+    if p then
+      for name in p:lines() do
+        if name:match("%.lua$") and name ~= "i18n.lua" then out[#out + 1] = dir .. "/" .. name end
+      end
+      p:close()
     end
-    p:close()
   end
   table.sort(out)
   return out

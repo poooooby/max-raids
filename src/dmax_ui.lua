@@ -286,6 +286,7 @@ return function(mod, deps)
     end
     return x0, y0, x1 + 1, y1 + 1, #edges > 0 and edges or nil
   end
+  U.imageData, U.image, U.iconImage, U.boxAndEdges = imageData, image, iconImage, boxAndEdges
   -- the same for a picture the game hands out (no image data of its own: drawn once to a canvas
   -- and read back - the update step only, never a draw); kept by picture
   local measured = setmetatable({}, { __mode = "k" })
@@ -465,6 +466,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     return pat.sh ~= nil and pat.img ~= nil
   end
   U.patternReady = patternReady
+  function U.patternImage() return patternReady() and pat.img or nil end
   local function sendPattern(sh, flip, k, eva)
     if not pat.sent then
       pat.sent = true
@@ -590,7 +592,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   local AROUND4 = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
   local AROUND8 = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 0.7, 0.7 }, { -0.7, -0.7 }, { 0.7, -0.7 }, { -0.7, 0.7 } }
   local scene = nil
-  U.SM = SM
+  U.SM, U.CUES, U.BALL_RGB = SM, CUES, BALL_RGB
   U.scenes = 0   -- (drivers: scenes played)
   U.patternDraws = 0   -- (drivers: the pattern's passes)
   function U.sceneOn() return scene ~= nil end
@@ -838,6 +840,16 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
       G.setColor(1, 1, 1, 1)
       return
     end
+    U.paintScene(sc, vw, vh)
+  end
+
+  -- the scene's picture at sc.t over a window vw x vh (HeartGold's battles draw it too:
+  -- src/gen4/dynamax_look.lua): sc = { t, foe, ball = { r, g, b }, pic, gpic = { img, quad, box },
+  -- trainer = { img, quads, n, ox, oy } }
+  function U.paintScene(sc, vw, vh)
+    local G = love.graphics
+    local SC = U.SCENE
+    sceneRes()
     local t = sc.t
     -- (the black coming down over the battle)
     if t < SM.SHOW then
@@ -916,7 +928,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
       end
       local f = (t >= SM.BAND) and min(tr.n, 2) or 1
       G.setColor(1, 1, 1, ta)
-      G.draw(tr.img, tr.quads[f], tx, ty, 0, tk, tk, 32, 64)
+      G.draw(tr.img, tr.quads[f], tx, ty, 0, tk, tk, tr.ox or 32, tr.oy or 64)
       -- the band over the head, outlined white, a glow behind it
       local bdu = part(t, "BAND")
       if res.band and bdu > 0 and t < SM.BURST then

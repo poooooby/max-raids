@@ -111,7 +111,8 @@ local files = driverFiles()
 check(#files > 10, "found the drivers (" .. #files .. ")")
 local phaseRefs, menuRefs = 0, 0
 for _, f in ipairs(files) do
-  local s = read("tests/drivers/" .. f)
+  -- (these play HeartGold's own battles: its phases and menus are the DS engine's)
+  local s = (f == "hg_dmax_probe.lua" or f == "hg_ultra_probe.lua") and "" or read("tests/drivers/" .. f)
   -- (game.phase and the engine battle's Battle._phase are the engine's, not the raid's)
   for lhs, name in s:gmatch("([%w_%.%(%)]*)phase%s*[=~]=%s*\"([%w_]+)\"") do
     if not lhs:find("game%.$") and not lhs:find("Battle%._$") and name ~= "boot" and name ~= "pressed"

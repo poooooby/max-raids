@@ -286,7 +286,8 @@ return function(mod, deps)
       contact = bitlib and bitlib.band(tonumber(m.flags) or 0, 1) ~= 0 or false,
       kingsRock = bitlib and bitlib.band(tonumber(m.flags) or 0, 32) ~= 0 or false,
       typeName = Bt.typeName(m.type), power = power, accuracy = tonumber(m.accuracy) or 0,
-      priority = tonumber(m.priority) or 0, status = power == 0,
+      -- (0 physical, 1 special: a DS game's own split; none on Gen 3, which goes by the type)
+      category = tonumber(m.category), priority = tonumber(m.priority) or 0, status = power == 0,
       spread = bitlib and (bitlib.band(tonumber(m.target) or 0, SPREAD) ~= 0) or false,
       -- (MOVE_TARGET_FOES_AND_ALLY, or Sword / Shield's all-adjacent list: Surf, Earthquake ... strike the
       -- user's allies too)
@@ -547,12 +548,14 @@ return function(mod, deps)
     local g = id and Gmax.MOVES and Gmax.MOVES[id]
     if not g then return nil end
     local power = g.power
-    if not power then
+    local category = nil
+    do
       local best, bestMv = 0, nil
       for _, mv in ipairs(boss.moves or {}) do
         if mv.typeName == g.type and not mv.status and mv.power > best then best, bestMv = mv.power, mv end
       end
-      power = bestMv and Bt.maxPower(best, g.type, bestMv.key) or 130
+      category = bestMv and bestMv.category
+      power = power or bestMv and Bt.maxPower(best, g.type, bestMv.key) or 130
     end
     local t = Bt.typeNum(g.type)
     local effect = nil
@@ -563,8 +566,8 @@ return function(mod, deps)
     end
     return {
       name = g.name or ("G-Max " .. titled(id)), type = t, typeName = g.type, power = power, accuracy = 0, key = id,
-      priority = 0, status = false, spread = false, isGmax = true, gmaxEffect = effect, pierce = g.pierce, pp = 99, maxPp = 99,
-      ref = { id = "MAX_RAIDS_GMAX_" .. id, numId = 0, power = power, type = t, accuracy = 0, pp = 1, effect = 0,
+      priority = 0, status = false, spread = false, isGmax = true, gmaxEffect = effect, pierce = g.pierce, pp = 99, maxPp = 99, category = category,
+      ref = { category = category, id = "MAX_RAIDS_GMAX_" .. id, numId = 0, power = power, type = t, accuracy = 0, pp = 1, effect = 0,
         priority = 0, target = 8, flags = 0, secondaryChance = 0 },
     }
   end
@@ -617,8 +620,8 @@ return function(mod, deps)
     return {
       name = row.name or ("Max " .. titled(mv.typeName)), type = t, typeName = mv.typeName, power = power,
       accuracy = 0, key = "MAX_" .. mv.typeName, baseKey = mv.key, priority = 0, status = false, spread = false,
-      isGmax = true, isMax = true, gmaxEffect = row.effect, base = mv, pp = mv.pp, maxPp = mv.maxPp,
-      ref = { id = "MAX_RAIDS_MAX_" .. mv.typeName, numId = 0, power = power, type = t, accuracy = 0, pp = 1,
+      isGmax = true, isMax = true, gmaxEffect = row.effect, base = mv, pp = mv.pp, maxPp = mv.maxPp, category = mv.category,
+      ref = { category = mv.category, id = "MAX_RAIDS_MAX_" .. mv.typeName, numId = 0, power = power, type = t, accuracy = 0, pp = 1,
         effect = 0, priority = 0, target = 8, flags = 0, secondaryChance = 0 },
     }
   end
@@ -627,6 +630,7 @@ return function(mod, deps)
 
   -- the abilities that stop a move outright (applied here: the engine's own run in its battle script)
   local IMMUNE = { LEVITATE = 4, VOLT_ABSORB = 13, WATER_ABSORB = 11, FLASH_FIRE = 10 }
+  if deps.gen4 then IMMUNE.MOTOR_DRIVE, IMMUNE.DRY_SKIN = 13, 11 end
 
   function Bt.adapter(rng)
     rng = rng or function(lo, hi) return love.math.random(lo, hi) end
@@ -776,7 +780,7 @@ return function(mod, deps)
     function A.randomMove(skip, roll)
       roll = roll or rng
       for _ = 1, 200 do
-        local m = Bt.move(roll(1, 354))
+        local m = Bt.move(roll(1, deps.gen4 and 467 or 354))
         if m and m.num and not (skip and skip[Bt.squash(m.key or "")]) then return m end
       end
       return nil
@@ -835,6 +839,7 @@ return function(mod, deps)
         if ok and tonumber(v) then s = tonumber(v) end
       end
       if b.status == "PAR" then s = floor(s / 4) end
+      if HeldItems and HeldItems.speed then s = HeldItems.speed(b, s) end
       return s
     end
     return A

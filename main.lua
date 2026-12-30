@@ -33,6 +33,12 @@ local function loadSibling(mod, name)
 end
 
 return function(mod)
+  -- ------- HeartGold and SoulSilver (src/gen4/host.lua): every Gen 3 module the raid asks for is
+  -- answered by a stand-in of ours working on the DS game; nil on the Gen 3 games
+  local makeHost = loadSibling(mod, "src/gen4/host.lua")
+  local Host = makeHost and makeHost(mod, loadSibling) or nil
+  if Host then require = Host.require end
+
   -- ------- the words' language (src/i18n.lua): set before the options are defined, so their labels
   -- are in it; a change labels them again at once
   local makeI18n = loadSibling(mod, "src/i18n.lua")
@@ -89,6 +95,14 @@ return function(mod)
         choices = { { "ENGLISH", "en" }, { "にほんご", "ja" }, { "PORTUGUÊS", "pt" }, { "ESPAÑOL", "es" },
           { "DEUTSCH", "de" }, { "CUSTOM", "custom" } } },
     }
+    -- (HeartGold: Kanto Gear and the second screen's pad are not there)
+    if Host then
+      local kept = {}
+      for _, row in ipairs(schema) do
+        if row.key ~= "kanto_gear" and row.key ~= "battle_pad" then kept[#kept + 1] = row end
+      end
+      schema = kept
+    end
     -- the labels and choices in the language (the LANGUAGE row's choices are each language's own name)
     for _, row in ipairs(schema) do
       row.label = T.cgame("option", row.label)
@@ -151,6 +165,10 @@ return function(mod)
   local makeDmaxRules = loadSibling(mod, "src/dmax_rules.lua")
   local makeDmax = loadSibling(mod, "src/dmax.lua")
   local makeDmaxUi = loadSibling(mod, "src/dmax_ui.lua")
+  local makeGen4Dmax = Host and loadSibling(mod, "src/gen4/dynamax.lua")
+  local makeGen4Ultra = Host and loadSibling(mod, "src/gen4/ultra.lua")
+  local makeGen4DmaxLook = Host and loadSibling(mod, "src/gen4/dynamax_look.lua")
+  local Gen4Dmax = nil
   local makeDmaxPad = loadSibling(mod, "src/dmax_pad.lua")
   local makeGearBattle = loadSibling(mod, "src/gear_battle.lua")
   local makeGearSkin = loadSibling(mod, "src/gear_skin.lua")
@@ -159,6 +177,7 @@ return function(mod)
   local makeGearRaidPad = loadSibling(mod, "src/gear_raid_pad.lua")
   local makeGearLayout = loadSibling(mod, "src/gear_layout.lua")
   local makeBattleWeather = loadSibling(mod, "src/battle_weather.lua")
+  if Host then Host.rules = N end
   if not (N and Bosses and Sprites and makeScene and makePad and makeRaid) then
     mod.log:error("Galar Rising is missing files; it stays off -- reinstall the mod")
     return
@@ -197,7 +216,7 @@ return function(mod)
   local Pad = makePad(mod, { T = T, cjk = cjk })
   local Rewards = nil
   if makeRewards then
-    local ok, rw = pcall(makeRewards, mod, { N = N, Bosses = Bosses, Sprites = Sprites, T = T })
+    local ok, rw = pcall(makeRewards, mod, { N = N, Bosses = Bosses, Sprites = Sprites, T = T, gen4 = Host })
     if ok and type(rw) == "table" then Rewards = rw else mod.log:warn("the raid's rewards failed to build: %s", tostring(rw)) end
   end
   local Battle = nil
@@ -206,11 +225,12 @@ return function(mod)
   if makeBattle then
     -- (the National Dex's exports: what its newer moves do besides their damage)
     local function dex()
+      if Host then return Host.dex end
       local ok, d = pcall(mod.find, mod, "national_dex_gen3")
       return ok and type(d) == "table" and d.exports or nil
     end
     local ok, bt = pcall(makeBattle, mod, { N = N, Bosses = Bosses, Sprites = Sprites, Gmax = Gmax, MaxPower = MaxPower,
-      TeamMoves = TeamMoves, dex = dex, T = T, difficulty = function() return difficultyForced or mod.options:get("difficulty") end })
+      TeamMoves = TeamMoves, dex = dex, T = T, gen4 = Host, difficulty = function() return difficultyForced or mod.options:get("difficulty") end })
     if ok and type(bt) == "table" then Battle = bt else mod.log:warn("the raid's battle failed to build: %s", tostring(bt)) end
     -- (the rewards read the TMs' moves through it)
     if Battle and Rewards then Rewards.battle = Battle end
@@ -281,6 +301,7 @@ return function(mod)
   local Screen2 = nil
   local function padWanted()
     if padForced ~= nil then return padForced end
+    if Host then return false end   -- (the DS game has the second display)
     if mod.options:get("kanto_gear") ~= false then
       local mode = gearOption("display_mode")
       if mode ~= nil then return mode == "separate" end
@@ -445,7 +466,29 @@ return function(mod)
   end
   -- foe: the battle's wild Pokemon ({ species, level, personality, otId, otSecretId, ivs });
   -- info: { color, world, den, legendary }. True once the battle has begun
+  local Gen4Ultra = nil
+  if makeGen4Ultra then
+    local ok, us = pcall(makeGen4Ultra, mod, Host, { worlds = UltraWorld })
+    if ok and type(us) == "table" then Gen4Ultra = us else mod.log:warn("Ultra Space's battle failed to build: %s", tostring(us)) end
+    if Gen4Ultra and makeUltraAmbient then
+      local okA, ua = pcall(makeUltraAmbient, mod, { ui = Gen4Ultra.ui, battle = Gen4Ultra.engine, world = function() return ultraWorldId end })
+      if okA and type(ua) == "table" then UltraAmbient = ua
+      else mod.log:warn("Ultra Space's worlds' motion failed to build: %s", tostring(ua)) end
+    end
+  end
   local function startUltraBattle(foe, info)
+    if Host then
+      if not Gen4Ultra then return false, "no battle" end
+      local okS, why = Gen4Ultra.start(foe, info, function()
+        ultraWorldId = nil
+        if info.den and Dens and Dens.finish then pcall(Dens.finish, info.den) end
+      end)
+      if okS then
+        local sheet = UltraWorld and UltraWorld.sheets()[UltraWorld.painted(info.world) and info.world or ""]
+        ultraWorldId = sheet and sheet.world or nil
+      end
+      return okS, why
+    end
     local okB, Bridge = pcall(require, "src.core.game3.battle_bridge")
     if not (okB and Bridge and Bridge.startWild and lastGame) then return false, "no battle" end
     ultraKey = ultraTerrain(info.color, info.world) or nil
@@ -477,7 +520,7 @@ return function(mod)
     BattlerHud = BattlerHud, Battle = Battle, Sim = type(Sim) == "table" and Sim or nil, Gmax = Gmax, TeamMoves = TeamMoves,
     Rewards = Rewards, Fx = makeFx and makeFx({ Scene = Scene, Sheets = PixelFx,
       read = function(path) return mod:read(path) end }) or nil, MoveFx = MoveFx, Sounds = Sounds,
-    makeDen = makeDen, Pick = Pick, Dyna = Dyna, MusicData = MusicData,
+    makeDen = makeDen, gen4 = Host, Pick = Pick, Dyna = Dyna, MusicData = MusicData,
     Music = (function()
       if not makeMusic then return nil end
       local okA, AudioM = pcall(require, "src.core.game3.audio")
@@ -560,6 +603,7 @@ return function(mod)
     end
     local ok, dn = pcall(makeDens, mod, { N = N, Bosses = Bosses, Dyna = Dyna, open = function(den) return Raid.openDen(den) end, T = T,
       openUltra = UltraRide and function(den) return Raid.openUltra(den) end or nil,
+      gen4 = Host, lastSpecies = Host and 493 or nil,
       clockSource = clockSource, gift = function() return giftRows and giftRows() or nil end })
     if ok and type(dn) == "table" then
       Dens = dn
@@ -580,7 +624,7 @@ return function(mod)
   local BattleWeather = nil  -- (src/battle_weather.lua: the weather and terrain over the game's own battles)
   local dmaxForced = nil  -- (drivers: _test.dmaxMode("league" | "trainers" | "all" | "off"))
   local BAND = { id = "DYNAMAX_BAND", name = "DYNAMAX BAND", index = 959 }
-  if DmaxData and makeDmaxRules and makeDmax and makeDmaxUi and Battle then
+  if DmaxData and makeDmaxRules and makeDmax and makeDmaxUi and Battle and not Host then
     local function dexExports()
       local ok, d = pcall(mod.find, mod, "national_dex_gen3")
       return ok and type(d) == "table" and d.exports or nil
@@ -597,7 +641,7 @@ return function(mod)
       if mod.log then mod.log:info("dynamax: %d moves registered", n) end
       local okB, errB = pcall(function()
         mod.content.items:register(BAND.id, { id = BAND.id, name = BAND.name, index = BAND.index, price = 0,
-          pocket = "KEY_ITEMS", importance = 1,
+          pocket = "KEY_ITEMS",
           description = "A band that lets\nPokemon Dynamax\nin battle." })
       end)
       if not okB then mod.log:warn("dynamax: the Dynamax Band not registered (%s)", tostring(errB)) end
@@ -699,6 +743,41 @@ return function(mod)
     end
   end
 
+  -- on HeartGold / SoulSilver: the same rules over the DS battle engine (src/gen4/dynamax.lua) and
+  -- their look there (src/gen4/dynamax_look.lua). The band is had once the dens are awake
+  if Host then
+    for _, key in ipairs(Bosses.ORDER) do
+      local rec = Bosses[key]
+      if rec.gmax and rec.national and not Host.gmaxForms[rec.national] then Host.gmaxForms[rec.national] = rec.gmax end
+    end
+  end
+  if Host and DmaxData and makeDmaxRules and makeDmaxUi and Battle and makeGen4Dmax and makeGen4DmaxLook then
+    local okD, errD = pcall(function()
+      local ui = makeDmaxUi(mod, { dmax = {}, bosses = Bosses, sprites = Sprites, T = T,
+        fx = function() return Raid and Raid.Fx end })
+      local shared = { data = DmaxData, rules = makeDmaxRules({ data = DmaxData }), battle = Battle, gmax = Gmax, T = T,
+        ui = ui, bosses = Bosses, sprites = Sprites, marks = Host.dynamax,
+        bigCry = function(species) return Raid and Raid.bigCry and Raid.bigCry(species) end,
+        mode = function() return dmaxForced or mod.options:get("dynamax") or "league" end,
+        spot = function() return Dens ~= nil and Dens.liveHere ~= nil and Dens.liveHere() end,
+        awake = function() return Dens ~= nil and Dens.awake ~= nil and Dens.awake() == true end,
+        formOf = function(species) return Host.gmaxForms[species] end,
+        formOk = function(species) return Host.dynamax.canDynamax(species) end }
+      shared.look = makeGen4DmaxLook(mod, Host, shared)
+      local X = makeGen4Dmax(mod, Host, shared)
+      X.look, shared.X = shared.look, X
+      Gen4Dmax = X
+    end)
+    if not okD then mod.log:warn("dynamax failed to build: %s", tostring(errD)) end
+    mod.events:on("game.ready", function()
+      if not Gen4Dmax then return end
+      local okI, errI = pcall(Gen4Dmax.install)
+      if not (okI and errI) then
+        mod.log:warn("dynamax: not in this game's battles (%s)", okI and "a part of the battle engine is missing" or tostring(errI))
+      end
+    end)
+  end
+
   -- ------- OmniUI (1Jamie's omni_ui, optional; loaded by game.ready): the Dynamax button, the Max
   -- Moves on its move cards and a giant's mark on its battle deck (src/dmax_ui.lua), the den's PC
   -- on its box screen (src/pc_pick.lua), through its public API
@@ -795,6 +874,7 @@ return function(mod)
   -- the raid over the whole window, after the engine's own HUD
   mod.hooks:wrap("render.hud", function(next, game, viewport)
     lastGame = game or lastGame
+    if Host then Host.setGame(game) end
     local res = next(game, viewport)
     -- (PERF.OVERLAY: the engine's overlay up while a den is open - the den screen through the
     -- rewards -, put away when it closes; each den's numbers and slowest frames begin afresh)
@@ -824,6 +904,27 @@ return function(mod)
       if not ok then mod.log:warn("raid draw failed: %s", tostring(err)) end
     end
     -- (the red energy shed off a giant in the game's own battle, at the window's resolution)
+    if Gen4Dmax and not up then
+      love.graphics.push("all")
+      love.graphics.origin()
+      love.graphics.setScissor()
+      love.graphics.setShader()
+      love.graphics.setBlendMode("alpha")
+      if UltraAmbient and ultraWorldId then
+        local okA, errA = pcall(UltraAmbient.draw, viewport)
+        if not okA and not ambientWarned then
+          ambientWarned = true
+          mod.log:warn("Ultra Space's world failed to draw: %s", tostring(errA))
+        end
+      end
+      local okS, errS = pcall(Gen4Dmax.look.drawScene, type(viewport) == "table" and viewport.width or love.graphics.getWidth(),
+        type(viewport) == "table" and viewport.height or love.graphics.getHeight())
+      love.graphics.pop()
+      if not okS and not cloudWarned then
+        cloudWarned = true
+        mod.log:warn("dynamax: its scene failed to draw: %s", tostring(errS))
+      end
+    end
     if DmaxUi and not up then
       local G = love.graphics
       G.push("all")
@@ -1014,6 +1115,15 @@ return function(mod)
     end
   end
 
+  -- (HeartGold: back to the title or the launcher - the raid closed, and what we put in the engine's
+  -- own modules taken out again: the next start loads the mods afresh on the same modules)
+  if Host then
+    mod.events:on("session.ending", function()
+      if Raid and Raid.active() then pcall(Raid.close) end
+      Host.shutdown()
+    end)
+  end
+
   -- ------- exports
 
   mod.exports.raid = Raid
@@ -1060,7 +1170,7 @@ return function(mod)
     mod.exports.supports = function(name) return Api.supports(name) end
     mod.exports.connect = function(m, opts) return Api.connect(m, opts) end
   end
-  mod.exports._test = { scene = Scene, pad = Pad, rules = N, dens = Dens, battlerHud = BattlerHud, battle = Battle, sim = Sim,
+  mod.exports._test = { gen4 = Host, gen4Ultra = Gen4Ultra, gen4Dmax = Gen4Dmax, scene = Scene, pad = Pad, rules = N, dens = Dens, battlerHud = BattlerHud, battle = Battle, sim = Sim,
     rewards = Rewards, fx = Raid and Raid.Fx or nil, screen2 = Screen2, sounds = Sounds, pick = Pick, dyna = Dyna, api = Api,
     padSecond = function(on) padForced = on end, ultraWorld = function() return UltraWorld, ultraKey, ultraWorldId, UltraAmbient end, ultraBattle = startUltraBattle, difficulty = function(v) difficultyForced = v end,
     moveInfo = function(v) moveInfoForced = v end,

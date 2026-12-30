@@ -1775,6 +1775,7 @@ function Sim:noteHurt(def, att, mv, dmg)
   if dmg <= 0 then return end
   def.damageTakenThisTurn = (def.damageTakenThisTurn or 0) + dmg
   local phys = self.A.isPhysical and self.A.isPhysical(mv.type)
+  if mv.category then phys = mv.category == 0 end
   if phys then def.lastPhysicalDamageTaken = dmg else def.lastSpecialDamageTaken = dmg end
   local st = self.A.st
   if st then

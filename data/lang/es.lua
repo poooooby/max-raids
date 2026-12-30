@@ -89,6 +89,8 @@ return {
   ["Deep caverns glittering with crystal."] = "Cavernas profundas que brillan con cristales.",
   ["Ultra Beast worlds"] = "Mundos de los Ultraentes",
   ["Strange lands where the Ultra Beasts live."] = "Tierras extrañas donde viven los Ultraentes.",
+  ["Distant worlds"] = "Mundos lejanos",
+  ["Strange lands at the far end of Ultra Space."] = "Tierras extrañas en los confines del Ultraespacio.",
   ["Red light"] = "Luz roja",
   ["Blue light"] = "Luz azul",
   ["Green light"] = "Luz verde",
@@ -628,4 +630,7 @@ return {
   ["Quiet"] = "Tranquila",
   ["GIGANTAMAX"] = "GIGAMAX",
   ["LEGENDARY"] = "LEGENDARIO",
+  ["The wild %s"] = "El %s salvaje",
+  ["The foe's %s"] = "El %s enemigo",
+  ["%s's HP\nwas restored!"] = "¡%s ha\nrecuperado PS!",
 }

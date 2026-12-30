@@ -10,7 +10,7 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
 
 > [!NOTE]
 > **Requires [WoobleDex](https://github.com/poooooby/national_dex_gen3) 1.19.5 or newer and
-> [WoobleSpritePack](https://github.com/poooooby/g9-battle-sprites-gen3).**
+> [WoobleSpritePack](https://github.com/poooooby/g9-battle-sprites-gen3)** on the Generation 3 games.
 
 ## 📸 Showcase
 
@@ -124,6 +124,9 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
   overworld.
 - 🎵 **Original raid music** for dens, battles and catches.
 - 🏆 **14 achievements** when Recomp Achievements is installed.
+- 🧭 **HeartGold and SoulSilver (preview):** dens and raids, Dynamax in Gym, League and rival battles,
+  and Ultra Wormholes, with the Pokémon those games have. It needs no other mod. Expect rough edges
+  while Gen1Recomp's support for these games grows.
 - 🧩 **Other mods can add their own raids:** see [the Raid API](docs/RAID_API.md).
 
 ## ⚙️ Options
@@ -161,7 +164,7 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
 2. If [WoobleDex](https://github.com/poooooby/national_dex_gen3) or
    [WoobleSpritePack](https://github.com/poooooby/g9-battle-sprites-gen3) is missing, the mod
    manager offers to download it.
-3. Turn on Galar Rising for a Gen 3 game.
+3. Turn on Galar Rising for your game.
 
 ## 👏 Credits
 

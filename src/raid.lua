@@ -664,8 +664,10 @@ return function(mod, deps)
   -- ------- the den screen: what a den holds today, and the four who go in
 
   -- the den screen (src/den_screen.lua): the four slots, PARTY / PC, START / EXIT
+  Rd.noBeasts = deps.gen4 ~= nil   -- (a game that ends before the Ultra Beasts)
   local Den = deps.makeDen and deps.makeDen(mod, { Rd = Rd, Bosses = Bosses, Battle = Battle, Pick = deps.Pick, Pad = Pad, T = T, cjk = deps.cjk,
-    UI = deps.UltraUI, makeUltraScreen = deps.makeUltraScreen, makeDenLobby = deps.makeDenLobby }) or nil
+    UI = deps.UltraUI, makeUltraScreen = deps.makeUltraScreen, makeDenLobby = deps.makeDenLobby,
+    boxes = deps.gen4 and deps.gen4.boxes }) or nil
   Rd.Den = Den
 
   -- the den screen takes no presses for this long after it opens
@@ -765,7 +767,7 @@ return function(mod, deps)
     if r.ultra then
       if not (Rd.Ride and Den.ultraReady and Den.ultraReady(r)) then return false end
       r.starting = { t0 = r.t, ride = true }
-      r.denMenu, r.denParty = nil, nil
+      r.denMenu, r.denParty, r.denBox = nil, nil, nil
       return true
     end
     local members = Den.members(r)
@@ -777,7 +779,7 @@ return function(mod, deps)
       if not (id and s and Bag and Rd.crystals() > 0 and pcall(Bag.remove, s.bag, id, 1)) then return false end
     end
     r.starting = { t0 = r.t, members = members }
-    r.denMenu, r.denParty = nil, nil
+    r.denMenu, r.denParty, r.denBox = nil, nil, nil
     return true
   end
   -- (each den-screen frame: once the screen is black the battlefield is made a step at a time - its
@@ -924,15 +926,18 @@ return function(mod, deps)
         table.remove(left, i)
       end
     end
-    local pool = {}
-    for _, id in ipairs(U.BOSSES[done.world] or {}) do pool[#pool + 1] = id end
-    while #pool > 0 do
-      local i = rnd(1, #pool)
-      local key = Dy.key(pool[i], stars)
-      if Rd.boss(key) then return key end
-      table.remove(pool, i)
+    local function oneOf(list)
+      local pool = {}
+      for _, id in ipairs(list or {}) do pool[#pool + 1] = id end
+      while #pool > 0 do
+        local i = rnd(1, #pool)
+        local key = Dy.key(pool[i], stars)
+        if Rd.boss(key) then return key end
+        table.remove(pool, i)
+      end
+      return nil
     end
-    return nil
+    return oneOf(U.BOSSES[done.world]) or oneOf(U.NO_BEASTS and U.NO_BEASTS[done.world])
   end
 
   -- the wild Pokemon at a hole's end (`key` from Rd.ultraBoss): its species, a level in its tier's
@@ -3023,6 +3028,7 @@ return function(mod, deps)
   -- caught: the version's own fanfare (the engine's battle profile, as its catch plays it), then its
   -- caught song under the words and the card
   function Rd.caughtFanfare()
+    if deps.gen4 and Audio and Audio.caught then return Audio.caught() end
     local intro, song = caughtSongs()
     if not (intro or song) then return end
     -- (kept ahead when the version plays it as a sound; else the engine's player)

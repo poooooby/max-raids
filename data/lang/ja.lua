@@ -89,6 +89,8 @@ return {
   ["Deep caverns glittering with crystal."] = "すいしょうが きらめく ふかい どうくつ。",
   ["Ultra Beast worlds"] = "ウルトラビーストの せかい",
   ["Strange lands where the Ultra Beasts live."] = "ウルトラビーストが すむ ふしぎな ばしょ。",
+  ["Distant worlds"] = "はるかな せかい",
+  ["Strange lands at the far end of Ultra Space."] = "ウルトラスペースの はてに ある ふしぎな ばしょ。",
   ["Red light"] = "あかい ひかり",
   ["Blue light"] = "あおい ひかり",
   ["Green light"] = "みどりの ひかり",
@@ -628,4 +630,7 @@ return {
   ["Quiet"] = "しずか",
   ["GIGANTAMAX"] = "キョダイマックス",
   ["LEGENDARY"] = "でんせつ",
+  ["The wild %s"] = "やせいの %s",
+  ["The foe's %s"] = "あいての %s",
+  ["%s's HP\nwas restored!"] = "%sの HPが\nかいふくした！",
 }
