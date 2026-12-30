@@ -633,4 +633,12 @@ return {
   ["The wild %s"] = "やせいの %s",
   ["The foe's %s"] = "あいての %s",
   ["%s's HP\nwas restored!"] = "%sの HPが\nかいふくした！",
+  ["Turn %d of %d"] = "ターン %d / %d",
+  ["Result"] = "けっか",
+  ["End of the turn"] = "ターンの おわり",
+  ["Critical hit"] = "きゅうしょ",
+  ["Barrier"] = "バリア",
+  ["Battle Log"] = "バトルログ",
+  ["Scroll / turn"] = "スクロール / ターン",
+  ["Close"] = "とじる",
 }

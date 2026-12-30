@@ -72,6 +72,8 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
 - ⭐ **Star levels from 1★ to 5★** that rise with your Gym Badges, as in Sword and Shield.
 - 🌌 **Sword and Shield's raid battle in 3D:** the battlefield, Max and G-Max Moves with their
   effects, barriers, and a camera that follows the fight.
+- 📜 **Battle log:** a small button at the top right of a raid opens a turn-by-turn record of every
+  move, hit, status and effect, with the HP each one took. The turn waits while you read.
 - 🌦️ **Weather and terrain in the den:** Max Moves and moves like Rain Dance bring rain, harsh
   sunlight, sandstorms or hail over the den, and the terrains light up its ground, each with its
   effect on the battle.
@@ -149,6 +151,8 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
 - On an Ultra Wormhole's screen, go **up** to choose Solgaleo or Lunala, and pick **ENTER** to ride.
   Steer the ride with the **D-pad** or **stick**, or hold a finger where you want to go.
 - **SELECT** or **R** on the move list presses DYNAMAX.
+- **START** during a raid opens the battle log, once a turn has been played. **Up** and **down** scroll,
+  **left** and **right** jump between turns, **B** closes it.
 - In the game's own battles, **R** (or **START**) on the move list picks Dynamax. The key beside the
   DYNAMAX button shows what to press: the key R is bound to when you last used the keyboard (**E**
   unless you changed it), **R** on a controller or the touch screen. **A**, **B** or a tap skips the

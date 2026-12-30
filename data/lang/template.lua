@@ -175,6 +175,15 @@ return {
   ["ASLEEP"] = "ASLEEP",
   ["FROZEN"] = "FROZEN",
   ["plural|%ss"] = "plural|%ss",
+  -- src/raid_log.lua
+  ["Turn %d of %d"] = "Turn %d of %d",
+  ["Result"] = "Result",
+  ["End of the turn"] = "End of the turn",
+  ["Critical hit"] = "Critical hit",
+  ["Barrier"] = "Barrier",
+  ["Battle Log"] = "Battle Log",
+  ["Scroll / turn"] = "Scroll / turn",
+  ["Close"] = "Close",
   -- src/raid_sim.lua
   ["your team"] = "your team",
   ["Your team"] = "Your team",

@@ -633,4 +633,12 @@ return {
   ["The wild %s"] = "%s selvagem",
   ["The foe's %s"] = "%s do oponente",
   ["%s's HP\nwas restored!"] = "Os PS de %s\nforam restaurados!",
+  ["Turn %d of %d"] = "Turno %d de %d",
+  ["Result"] = "Resultado",
+  ["End of the turn"] = "Fim do turno",
+  ["Critical hit"] = "Acerto crítico",
+  ["Barrier"] = "Barreira",
+  ["Battle Log"] = "Registro da batalha",
+  ["Scroll / turn"] = "Rolar / turno",
+  ["Close"] = "Fechar",
 }

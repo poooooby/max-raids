@@ -42,6 +42,8 @@ return function(mod, deps)
     if q then drawPixel(ic.image, q, x, y, 0, k, k) else drawPixel(ic.image, x, y, 0, k, k) end
   end
 
+  Bh.icon = icon
+
   -- an HP bar: a dark track with a thin edge, the fill green / yellow / red by the share left
   local function hpBar(G, x, y, w, hh, share, dmax)
     share = max(0, min(1, share or 1))

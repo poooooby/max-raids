@@ -3195,10 +3195,16 @@ function Sim:turn(choices)
   end
   local acts = {}
   local itemPri = self.rules.ITEM_PRIORITY or 6
+  -- (whose action begins at which event, and where the turn's end begins: the battle log's groups)
+  local starts = {}
+  ev.starts = starts
   -- Dynamax first, before anyone moves
   for i, m in ipairs(self.members) do
     local c = choices and choices[i]
-    if c and c.dmax and c.move and self:canDynamax(i) then self:dynamax(ev, m, i) end
+    if c and c.dmax and c.move and self:canDynamax(i) then
+      starts[#ev + 1] = m
+      self:dynamax(ev, m, i)
+    end
   end
   for i, m in ipairs(self.members) do
     local c = choices and choices[i]
@@ -3256,6 +3262,7 @@ function Sim:turn(choices)
   for _, a in ipairs(acts) do if a.mv then self.pendingMove[a.who] = a.mv end end
   for _, a in ipairs(acts) do
     if self.over then break end
+    starts[#ev + 1] = a.who
     if a.cheer then
       if (a.who.down or 0) > 0 then self:cheer(ev, a.who) end
     elseif a.item then
@@ -3287,6 +3294,8 @@ function Sim:turn(choices)
     -- the held items after each action (a berry at half HP, a cure)
     if not self.over then self:itemsAll(ev, true) end
   end
+  starts[#ev + 1] = nil
+  ev.endsAt = #ev + 1
   if not self.over then self:endTurn(ev) end
   if not self.over then
     self.turnNo = self.turnNo + 1

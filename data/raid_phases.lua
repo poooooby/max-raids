@@ -12,6 +12,7 @@
 --   fx       the moves' effects and the G-Max field are drawn
 --   input / pointer / second   true: raid.lua has a handler for buttons / taps on the main screen /
 --            presses on the second screen in this phase; false: they are ignored in it
+--   log      the battle log can be opened (src/raid_log.lua)
 --   ask      the band asks a question here (Rd.ask: yes / no, or words to read)
 --
 -- MENUS[name] (r.cmd.menu, the command phase's and the catch's):
@@ -29,15 +30,15 @@ P.PHASES = {
               input = true, pointer = true, second = false },
   intro   = { to = { command = true }, warm = true, team = true, hud = true, fx = true,
               input = false, pointer = false, second = false },
-  command = { to = { battle = true, leaveq = true }, warm = true, team = true, hud = true, fx = true,
+  command = { to = { battle = true, leaveq = true }, warm = true, log = true, team = true, hud = true, fx = true,
               input = true, pointer = true, second = true },
   leaveq  = { to = { command = true, blown = true }, team = true, hud = true, fx = true, ask = true,
               input = true, pointer = true, second = true },
   blown   = { to = {}, team = true, hud = true, fx = true,
               input = false, pointer = true, second = false },
-  battle  = { to = { command = true, catch = true }, team = true, hud = true, fx = true,
+  battle  = { to = { command = true, catch = true }, log = true, team = true, hud = true, fx = true,
               input = true, pointer = true, second = true },
-  catch   = { to = { throw = true, rewards = true }, hud = true, fx = true,
+  catch   = { to = { throw = true, rewards = true }, log = true, hud = true, fx = true,
               input = true, pointer = true, second = true },
   throw   = { to = { rewards = true }, fx = true,
               input = false, pointer = false, second = false },

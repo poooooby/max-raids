@@ -45,6 +45,10 @@ return function(mod, deps)
     engineMods[name] = m
     return m
   end
+  -- the battle log (src/raid_log.lua), in Ultra Space's look: none without either
+  local Lg = deps.makeRaidLog and deps.UltraUI and deps.makeRaidLog(mod, { T = T, UI = deps.UltraUI,
+    icon = BattlerHud and BattlerHud.icon, typeRGB = Battle and Battle.TYPE_RGB }) or nil
+  Rd.Log = Lg
   -- a moment for the achievements (deps.note; nothing without them), never an error in the raid
   local function note(what, ...)
     if deps.note then pcall(deps.note, what, ...) end
@@ -625,6 +629,7 @@ return function(mod, deps)
     end
     r.sim = Sim.new{ boss = r.boss, members = list, adapter = r.adapter, rng = rng, rules = rules,
       words = deps.Gmax and deps.Gmax.WORDS or nil, teamWords = deps.TeamMoves }
+    r.log = Lg and Lg.new() or nil
   end
 
   -- the raid itself begins: the intro from the close-up on the party
@@ -1236,6 +1241,11 @@ return function(mod, deps)
     if not r then return end
     -- (drivers: Rd.SPEED runs the raid's clock faster; 1 in play)
     dt = min(0.1, (dt or 0) * (Rd.SPEED or 1))
+    -- the battle log: the turn being played waits while it is open
+    if r.log then
+      Lg.update(r.log, dt)
+      if r.log.open and r.phase == "battle" then dt = 0 end
+    end
     -- a blow's hit-stop: the raid's clock all but held for a moment (real time)
     if (r.hitStop or 0) > 0 then
       r.hitStop = r.hitStop - dt
@@ -1721,6 +1731,10 @@ return function(mod, deps)
     r.actions = {}
     for i, c in pairs(choices) do
       r.actions[i] = BattlerHud and BattlerHud.actionOf(r.members[i], c) or "fight"
+    end
+    if r.log then
+      Lg.sync(r.log, r.sim:everyone())
+      Lg.turn(r.log, r.sim.turnNo, r.sim.rules.TURNS or 10)
     end
     r.events = r.sim:turn(choices)
     r.evI, r.evT, r.evDur = 0, r.t, 0
@@ -3538,7 +3552,10 @@ return function(mod, deps)
     if not skip and r.t - r.evT < r.evDur then return end
     r.evI = r.evI + 1
     local e = r.events[r.evI]
-    if e then return startEvent(e) end
+    if e then
+      if r.log then Lg.add(r.log, e, r.events.starts, r.events.endsAt, r.evI) end
+      return startEvent(e)
+    end
     r.events = nil
     if r.sim and r.sim.over then return finish() end
     for _, m in ipairs(r.members) do if m.b then m.b.dispTarget = m.b.mon.hp end end
@@ -3591,7 +3608,8 @@ return function(mod, deps)
     if not r then return "" end
     local c = r.cmd or {}
     return table.concat({ r.phase or "", tostring(c.menu), tostring(c.cursor), tostring(c.ball), tostring(c.actor),
-      tostring(r.rw and r.rw.cursor), tostring(r.cursor), tostring(r.ask), tostring(c.dmax) }, "|")
+      tostring(r.rw and r.rw.cursor), tostring(r.cursor), tostring(r.ask), tostring(c.dmax),
+      tostring(r.log and r.log.open) }, "|")
   end
   local function uiTick(before)
     if Sounds and r and uiKey() ~= before then Rd.se(Sounds.UI.move) end
@@ -3712,6 +3730,9 @@ return function(mod, deps)
   end
   function inputInner(input)
     if Rd.blocked("input") then return end
+    -- the battle log: START opens it; open, every button is its own
+    if r.log and r.log.open then return Lg.input(r.log, input) end
+    if Rd.logShown() and input:wasPressed("start") and Lg.toggle(r.log, true) then return end
     local h = INPUT[r.phase]
     if h then h(input) end
   end
@@ -3813,6 +3834,8 @@ return function(mod, deps)
     if not r then return false end
     -- (a screen of the game's over the raid has the taps)
     if Rd.blocked("pointer") then return false end
+    -- (the battle log's button and drawer: in the window's own space, over everything)
+    if r.log and Lg.pointer(r.log, ev, Rd.logShown()) then return true end
     local h = POINTER[r.phase]
     if not h then return false end
     -- (on a portrait screen the UI's pieces are shifted down: the event moved back into their
@@ -3887,8 +3910,22 @@ return function(mod, deps)
     end
   end
 
+  -- the battle log's button is up: a phase that has it, and something to read
+  function Rd.logShown()
+    return r ~= nil and r.log ~= nil and #r.log.rows > 0 and phaseRow().log == true
+  end
+  -- the mouse wheel: true when the open log took it
+  function Rd.wheel(dy)
+    return r ~= nil and r.log ~= nil and not Rd.blocked("wheel") and Lg.wheel(r.log, dy)
+  end
+
   function Rd.secondPress(id, released)
     if not (r and id) or Rd.blocked("second") then return end
+    -- (the battle log open on the main screen: a press here puts it away)
+    if r.log and r.log.open then
+      if released then Lg.toggle(r.log, false) end
+      return
+    end
     local h = SECOND[r.phase]
     if not h then return end
     local before = uiKey()
@@ -4203,6 +4240,13 @@ return function(mod, deps)
     if Scene then Scene.draw(G, 0, 0, w, h, r.t, img and not r.bossGone and bossPic or nil, memberPicsShown) end
   end
 
+  -- a battler's icon for the battle log
+  local function logIcon(b)
+    if b.boss then return r.bossIcon or nil end
+    local i = memberIndex(b)
+    return i and r.members[i].info and r.members[i].info.icon or nil
+  end
+  local logOpts = { icons = logIcon }
   function Rd.drawMain(G, w, h)
     drawWorld(G, w, h)
     if Fx and phaseRow().fx then
@@ -4232,12 +4276,13 @@ return function(mod, deps)
         BattlerHud.drawOrder(G, w, uh, r.members, r.cmd, r.t)
         shifted(G, band, function() BattlerHud.drawPanel(G, w, uh, r.cmd.actor and r.members[r.cmd.actor]) end)
       end
-      if Pad and not deps.padOnSecond() then shifted(G, band, function() Pad.draw(G, w, uh, r) end) end
+      -- (put away under the open battle log)
+      if Pad and not deps.padOnSecond() and not (r.log and r.log.open) then shifted(G, band, function() Pad.draw(G, w, uh, r) end) end
     elseif r.phase == "battle" and BattlerHud and r.rows and #r.rows > 0 then
       BattlerHud.drawRows(G, w, uh, r.rows, r.t)
     elseif r.phase == "catch" then
       -- (on the second screen when the pad is there)
-      if not r.say and not deps.padOnSecond() then shifted(G, band, function() Rd.drawCatch(G, w, uh) end) end
+      if not r.say and not deps.padOnSecond() and not (r.log and r.log.open) then shifted(G, band, function() Rd.drawCatch(G, w, uh) end) end
     elseif r.phase == "rewards" then
       if card > 0 then
         -- (the card's amber past its box, its purple foot carried down; fading in with it)
@@ -4252,6 +4297,10 @@ return function(mod, deps)
       if r.ask and r.ask.kind == "yesno" and Pad and not deps.padOnSecond() then
         shifted(G, band, function() Pad.draw(G, w, uh, r) end)
       end
+    end
+    if r.log then
+      logOpts.shown, logOpts.dim = Rd.logShown(), r.phase == "battle"
+      Lg.draw(G, w, h, uh, r.log, logOpts)
     end
   end
 

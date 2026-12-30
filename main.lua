@@ -133,6 +133,7 @@ return function(mod)
   local makeScene = loadSibling(mod, "src/raid_scene.lua")
   local makePad = loadSibling(mod, "src/pad.lua")
   local makeBattlerHud = loadSibling(mod, "src/battler_hud.lua")
+  local makeRaidLog = loadSibling(mod, "src/raid_log.lua")
   local makeBattle = loadSibling(mod, "src/battle.lua")
   local Sim = loadSibling(mod, "src/raid_sim.lua")
   local makeRewards = loadSibling(mod, "src/rewards.lua")
@@ -517,7 +518,7 @@ return function(mod)
   Raid = makeRaid(mod, { T = T, cjk = cjk, Ride = UltraRide, Ultra = UltraData, UltraUI = UltraUI,
     UltraWorld = UltraWorld, ultraBattle = startUltraBattle,
     makeUltraScreen = makeUltraScreen, makeDenLobby = makeDenLobby, N = N, Bosses = Bosses, Sprites = Sprites, Scene = Scene, Pad = Pad, HD = HD, Phases = Phases,
-    BattlerHud = BattlerHud, Battle = Battle, Sim = type(Sim) == "table" and Sim or nil, Gmax = Gmax, TeamMoves = TeamMoves,
+    BattlerHud = BattlerHud, makeRaidLog = makeRaidLog, Battle = Battle, Sim = type(Sim) == "table" and Sim or nil, Gmax = Gmax, TeamMoves = TeamMoves,
     Rewards = Rewards, Fx = makeFx and makeFx({ Scene = Scene, Sheets = PixelFx,
       read = function(path) return mod:read(path) end }) or nil, MoveFx = MoveFx, Sounds = Sounds,
     makeDen = makeDen, gen4 = Host, Pick = Pick, Dyna = Dyna, MusicData = MusicData,
@@ -1050,6 +1051,12 @@ return function(mod)
       end
     end
     return r
+  end)
+
+  -- the wheel over a raid scrolls its battle log while that is open
+  mod.hooks:wrap("input.wheel", function(next, game, dy, ...)
+    if Raid.wheel(dy) then return end
+    return next(game, dy, ...)
   end)
 
   mod.hooks:wrap("input.pointer", function(next, game, ev)
