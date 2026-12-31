@@ -790,7 +790,7 @@ return function(mod, deps)
     function A.randomMove(skip, roll)
       roll = roll or rng
       for _ = 1, 200 do
-        local m = Bt.move(roll(1, deps.gen4 and 467 or 354))
+        local m = Bt.move(roll(1, deps.gen4 and (deps.gen4.maxMove or 467) or 354))
         if m and m.num and not (skip and skip[Bt.squash(m.key or "")]) then return m end
       end
       return nil

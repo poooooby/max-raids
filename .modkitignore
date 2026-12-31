@@ -107,3 +107,10 @@ tests/drivers/field_render_probe.lua
 tests/raid_log_test.lua
 tests/drivers/raid_log_probe.lua
 tests/drivers/look_probe.lua
+tests/drivers/bw_raid_probe.lua
+tests/drivers/bw_world.lua
+tests/drivers/bw_facts_probe.lua
+tests/drivers/bw_dens_probe.lua
+tests/drivers/bw_dmax_probe.lua
+tests/drivers/bw_ultra_probe.lua
+tests/drivers/bw_bosses_probe.lua

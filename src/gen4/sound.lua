@@ -1,9 +1,9 @@
--- The sounds on HeartGold, in the shapes the raid reads (the Gen 3 engine's audio and se_ids modules):
--- the game's own player (src/core/game4/Audio.lua), its sounds by number (data/gen4_sounds.lua). The
+-- The sounds on a DS game, in the shapes the raid reads (the Gen 3 engine's audio and se_ids modules):
+-- the game's own player (game4/Audio.lua, game5/Audio.lua), its sounds by number (data/gen4_sounds.lua, gen5_sounds.lua). The
 -- field's song is faded to nothing while the raid's music plays, never stopped, and faded back after.
-return function(mod, H, loadSibling)
+return function(_, H)
   local stand = H.stand
-  local Table = loadSibling(mod, "data/gen4_sounds.lua") or {}
+  local Table = H.soundTable()
   local function audio() local g = H.game(); return g and g.audio end
 
   stand["src.core.game3.se_ids"] = {
@@ -47,7 +47,7 @@ return function(mod, H, loadSibling)
   Audio.changeMusicToDefault = Audio.restoreMapSong
 
   -- the jingle of a catch (its number in the cartridge)
-  local CAUGHT = 1187
+  local CAUGHT = Table.CAUGHT
   function Audio.caught()
     local a = audio()
     if a and a.fanfare then pcall(a.fanfare, a, CAUGHT) end

@@ -8,7 +8,9 @@ return function(mod, H)
   local viewOf, recordOf = setmetatable({}, weak), setmetatable({}, weak)
   H.viewOf, H.recordOf = viewOf, recordOf
 
+  -- (a record's own word for a condition -> the raid's)
   local SHORT = { sleep = "SLP", poison = "PSN", burn = "BRN", freeze = "FRZ", paralyze = "PAR", toxic = "TOX" }
+  H.conditions = SHORT
   local STAT = { "hp", "atk", "def", "spe", "spa", "spd" }   -- (the records' order)
   local GENDER = { [0] = "M", "F", "U" }
 
@@ -23,9 +25,10 @@ return function(mod, H)
     end
     return out
   end
+  H.named = named
 
   -- what of a record its stats hang on
-  local function signature(rec)
+  function H.signature(rec)
     local iv, ev = rec.ivs, rec.evs
     local s = rec.species * 1000 + (rec.form or 0) + (rec.level or 5) / 128 + (rec.maxHp or 0) * 1e6
     for i = 1, 6 do
@@ -38,18 +41,23 @@ return function(mod, H)
     v.hp = rec.hp or v.maxHp
     v.status = SHORT[rec.status]
     v.nickname = rec.nickname
-    local sig = signature(rec)
+    local sig = H.signature(rec)
     if v._sig == sig then return v end
-    local Roster, Merge = H.g4("battle.Roster"), H.engine("src.mods.Merge")
-    local ok, mon = pcall(function() return Roster.mon(H.cart(), Merge.deepCopy(rec)) end)
+    local ok, why = pcall(H.readMon, v, rec)
     if not ok then
       if not v._warned then
         v._warned = true
-        mod.log:warn("HeartGold: a party Pokemon could not be read (%s)", tostring(mon))
+        mod.log:warn("%s: a party Pokemon could not be read (%s)", H.name, tostring(why))
       end
       return v
     end
     v._sig = sig
+    return v
+  end
+  -- a view's lasting fields from its record
+  function H.readMon(v, rec)
+    local Roster, Merge = H.g4("battle.Roster"), H.engine("src.mods.Merge")
+    local mon = Roster.mon(H.cart(), Merge.deepCopy(rec))
     v.species, v.speciesId, v.form, v.level = rec.species, rec.species, mon.form or 0, mon.level
     v.maxHp, v.hp = mon.maxHp, mon.hp
     v.attack, v.defense, v.speed, v.spAtk, v.spDef = mon.attack, mon.defense, mon.speed, mon.specialAttack, mon.specialDefense
@@ -69,7 +77,6 @@ return function(mod, H)
     end
     local lo, hi = mon.growth and mon.growth.u32(mon.level * 4) or 0, mon.growth and mon.level < 100 and mon.growth.u32(mon.level * 4 + 4) or 0
     v.expShare = hi > lo and max(0, min(1, ((mon.experience or lo) - lo) / (hi - lo))) or 1
-    return v
   end
   function H.view(rec)
     if type(rec) ~= "table" then return nil end
@@ -130,10 +137,12 @@ return function(mod, H)
 
   -- the cartridge's species, 1 to 493, and those a mod registered (WoobleDex's), which have numbers of
   -- their own from 552 and a National No. beside them
+  H.lastSpecies = 493
+  function H.species() return H.g4("Species") end
   local function known(species)
     if not species then return false end
-    if species >= 1 and species <= 493 then return true end
-    local Species = H.g4("Species")
+    if species >= 1 and species <= H.lastSpecies then return true end
+    local Species = H.species()
     return Species ~= nil and Species.added ~= nil and Species.added(species) == true
   end
   local function personal(species, form)
@@ -152,16 +161,17 @@ return function(mod, H)
   -- kept once an adventure is open, every mod having registered by then)
   local byNational = nil
   H.atEnd(function() byNational = nil end)
+  function H.nationalOf(species) return H.g4("Species").national(H.cart(), species) end
   function Pokemon.speciesFromNational(n)
     n = tonumber(n)
     if not n or n < 1 then return nil end
-    if n <= 493 then return n end
+    if n <= H.lastSpecies then return n end
     if byNational then return byNational[n] end
-    local Species, cart = H.g4("Species"), H.cart()
+    local Species, cart = H.species(), H.cart()
     if not (Species and Species.list and cart) then return nil end
     local out = {}
     for _, species in ipairs(Species.list(cart)) do
-      local own = Species.national(cart, species)
+      local own = H.nationalOf(species)
       if not out[own] or species < out[own] then out[own] = species end
     end
     if H.player() then byNational = out end
@@ -170,8 +180,8 @@ return function(mod, H)
   function Pokemon.national(species)
     species = tonumber(species)
     if not known(species) then return nil end
-    if species <= 493 then return species end
-    return H.g4("Species").national(H.cart(), species)
+    if species <= H.lastSpecies then return species end
+    return H.nationalOf(species)
   end
   function H.hasNational(n) return Pokemon.speciesFromNational(n) ~= nil end
   function Pokemon.speciesOf(mon) return type(mon) == "table" and mon.species or tonumber(mon) end
@@ -273,7 +283,7 @@ return function(mod, H)
       -- (asked again later while the game is still starting; a picture it has not is said once)
       if H.player() then
         pictures[key] = false
-        mod.log:warn("HeartGold: no %s picture for species %s (%s)", kind, tostring(species), tostring(why))
+        mod.log:warn("%s: no %s picture for species %s (%s)", H.name, kind, tostring(species), tostring(why))
       end
       return nil
     end
@@ -341,7 +351,7 @@ return function(mod, H)
   stand["src.core.game3.dex"] = {
     isCaught = function(_, species)
       local p = H.player()
-      local Species = H.g4("Species")
+      local Species = H.species()
       local key = Species and Species.key and Species.key(tonumber(species) or 0) or tostring(species)
       return p ~= nil and p.caught ~= nil and p.caught[key] == true
     end,

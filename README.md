@@ -130,7 +130,7 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
   overworld.
 - 🎵 **Original raid music** for dens, battles and catches.
 - 🏆 **14 achievements** when Recomp Achievements is installed.
-- 🧭 **HeartGold and SoulSilver (preview):** dens and raids, Dynamax in Gym, League and rival battles,
+- 🧭 **HeartGold, SoulSilver, Black and White (preview):** dens and raids, Dynamax in Gym, League and rival battles,
   and Ultra Wormholes, with the Pokémon those games have. It needs no other mod. Expect rough edges
   while Gen1Recomp's support for these games grows.
 - 🧩 **Other mods can add their own raids:** see [the Raid API](docs/RAID_API.md).

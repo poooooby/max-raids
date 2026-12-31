@@ -2,6 +2,7 @@
 -- cartridge's sound archive. A move's is the sound that move's own animation makes there; the rest are
 -- the battle's and the menus'.
 return {
+  CAUGHT = 1187,        -- (the jingle of a catch)
   -- the menus, the ball and the battle
   SE_SELECT = 1500, SE_FAILURE = 1523, SE_PC_OFF = 1501, SE_USE_ITEM = 1516, SE_WARP_IN = 1539, SE_FLEE = 1791,
   SE_BALL_THROW = 1802, SE_BALL_OPEN = 1800, SE_BALL_TRADE = 1797, SE_BALL = 1533, SE_BALL_BOUNCE_1 = 1510,

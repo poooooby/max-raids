@@ -170,9 +170,15 @@ return function(mod)
   local makeDmaxRules = loadSibling(mod, "src/dmax_rules.lua")
   local makeDmax = loadSibling(mod, "src/dmax.lua")
   local makeDmaxUi = loadSibling(mod, "src/dmax_ui.lua")
-  local makeGen4Dmax = Host and loadSibling(mod, "src/gen4/dynamax.lua")
-  local makeGen4Ultra = Host and loadSibling(mod, "src/gen4/ultra.lua")
+  local makeGen4Dmax = Host and Host.generation == 4 and loadSibling(mod, "src/gen4/dynamax.lua")
+  local makeGen4Ultra = Host and loadSibling(mod, Host.generation == 5 and "src/gen5/ultra.lua" or "src/gen4/ultra.lua")
   local makeGen4DmaxLook = Host and loadSibling(mod, "src/gen4/dynamax_look.lua")
+  if Host and Host.generation == 5 then
+    -- (Black / White: their own battle engine's rules; HeartGold's look, on their drawing)
+    local makeLook, base = loadSibling(mod, "src/gen5/dynamax_look.lua"), makeGen4DmaxLook
+    makeGen4Dmax = loadSibling(mod, "src/gen5/dynamax.lua")
+    makeGen4DmaxLook = makeLook and base and function(m, host, deps) return makeLook(m, host, deps, base) end or nil
+  end
   local Gen4Dmax = nil
   local makeDmaxPad = loadSibling(mod, "src/dmax_pad.lua")
   local makeGearBattle = loadSibling(mod, "src/gear_battle.lua")
@@ -916,6 +922,7 @@ return function(mod)
       love.graphics.setShader()
       love.graphics.setBlendMode("alpha")
       if UltraAmbient and ultraWorldId then
+        if Gen4Ultra then Gen4Ultra.viewport = viewport end
         local okA, errA = pcall(UltraAmbient.draw, viewport)
         if not okA and not ambientWarned then
           ambientWarned = true

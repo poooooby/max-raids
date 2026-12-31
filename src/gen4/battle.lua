@@ -3,11 +3,11 @@
 -- with the physical / special split each has there, and the DS engine's own damage
 -- (src/core/game4/battle/Damage.lua), its abilities and held items with it. The raid's battlers keep
 -- their Gen 3 shape; each has a DS one beside it, filled in again before a hit.
-return function(mod, H, loadSibling)
+return function(_, H)
   local stand = H.stand
   local floor, max, min = math.floor, math.max, math.min
   local weak = { __mode = "k" }
-  local Extra = loadSibling(mod, "data/gen4_moves.lua") or {}
+  local Extra = H.moveTable()
 
   -- ------- moves
 
@@ -47,6 +47,7 @@ return function(mod, H, loadSibling)
     local name = type(ref) == "string" and ref or (H.ids() and tonumber(ref) and H.ids():name("move", tonumber(ref)))
     return name and Extra[name] or nil
   end
+  H.moveFacts = extraOf
   H.dex = {
     moveExtra = function(ref) local e = extraOf(ref); return e and e.extra or nil end,
     moveRule = function(ref)
@@ -85,11 +86,11 @@ return function(mod, H, loadSibling)
     end,
   }
   local names, numbers = {}, {}
-  local Abilities = H.g4("battle.Abilities")
+  local Abilities = H.generation == 4 and H.g4("battle.Abilities")
   for name, id in pairs(Abilities or {}) do
     if type(id) == "number" then names[id], numbers[name] = name, id end
   end
-  H.abilityNames = names
+  H.abilityNames, H.abilityNumbers = names, numbers
   local function abilityNum(b)
     if b.abilitySuppressed then return 0 end
     local a = b.raidAbility or b.ability

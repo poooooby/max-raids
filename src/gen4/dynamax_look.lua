@@ -58,8 +58,19 @@ return function(mod, H, deps)
     return art.quad
   end
 
+  -- (what of the battle engine these ask, each replaced on Black / White: src/gen5/dynamax_look.lua)
+  function L.isAlly(b, mon) return b:isAlly(mon) end
+  function L.isShiny(b, mon) return eng("Shiny").of(b.player, mon) end
+  function L.species(mon) return mon.species end
+  function L.multi(b) return b.double end
+  function L.wanted(b) return eng("Animation").enabled(b) and b.animated end
+  -- the battle held for the scene; let go again with its words
+  function L.hold(b) b.phase, b.actor, b.panel, b.message, b.printer, b.timer = "action", nil, nil, "", nil, nil end
+  function L.tell(b, text) b:_display(text, function() b:_advance() end) end
+  L.artFor, L.aim = artFor, aim
+
   -- the game's own picture of a Pokemon, its opaque box and the points on its outline
-  local function plain(b, mon)
+  function L.plain(b, mon)
     local Portrait, Shiny = eng("Portrait"), eng("Shiny")
     local back = b:isAlly(mon)
     local look, shiny = Portrait.of(mon), Shiny.of(b.player, mon)
@@ -77,21 +88,20 @@ return function(mod, H, deps)
   -- ------- the giant's size
 
   local function lookOf(b, mon, d)
-    local Shiny = eng("Shiny")
-    local front = not b:isAlly(mon)
-    local v = { mon = mon, front = front, pic = plain(b, mon), k = 1, from = 1, want = 1, motes = 0, spark = 0 }
-    v.art = d.gmax and artFor(mon.species, d.gmax, front, Shiny.of(b.player, mon)) or nil
+    local front = not L.isAlly(b, mon)
+    local v = { mon = mon, front = front, pic = L.plain(b, mon), k = 1, from = 1, want = 1, motes = 0, spark = 0 }
+    v.art = d.gmax and artFor(L.species(mon), d.gmax, front, L.isShiny(b, mon)) or nil
     local body = v.pic.box[4] - v.pic.box[2]
     local most = front and L.FOE_K or L.K
     local tall = v.art and (front and L.FOE_GMAX_H or L.GMAX_H) or body * most
-    if b.double then tall = max(body * 1.1, tall * L.DOUBLES_K) end
+    if L.multi(b) then tall = max(body * 1.1, tall * L.DOUBLES_K) end
     v.tall, v.body = tall, body
     return v
   end
   local function ease(v, want)
     v.from, v.want, v.t0 = v.k, want, clock()
   end
-  local function size(v, now)
+  function L.size(v, now)
     if v.t0 then
       local u = min(1, (now - v.t0) / L.GROW_S)
       u = u * u * (3 - 2 * u)
@@ -117,7 +127,7 @@ return function(mod, H, deps)
   function L.strike(mon)
     local v = vis[mon]
     if v then v.flash = clock() end
-    if v then deps.bigCry(mon.species) end
+    if v then deps.bigCry(L.species(mon)) end
   end
 
   -- ------- the giant's draw
@@ -162,7 +172,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   -- `raw` the real draw; the call's own arguments: with a quad (a picture cut as it sinks) or without
   local function drawGiant(raw, v, img, a1, a2, a3, a4, a5, a6, a7, a8)
     local G, now = love.graphics, clock()
-    local grown = size(v, now)
+    local grown = L.size(v, now)
     local box = v.pic.box
     local fx, fy = (box[1] + box[3]) / 2, box[4]
     -- (where its feet stand, how the call scales it, the line it is cut at)
@@ -243,7 +253,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     local u, w = e and e[1] or math.random(), e and e[2] or math.random()
     return v.x0 + u * (v.x1 - v.x0), v.y0 + w * (v.y1 - v.y0), u, w
   end
-  local function energy(dt, shown)
+  function L.energy(dt, shown)
     local G, E, S = love.graphics, U.ENERGY, U.SPARK
     for _, v in pairs(vis) do
       if shown and v.frame == L.frame and v.k > 0.05 then
@@ -336,7 +346,9 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     local B = L.BUTTON
     return deps.X.offered(b) and x >= B.x - 3 and x < B.x + B.w + 1 and y >= B.y - 4 and y < B.y + B.h + 3
   end
-  local function icon(x, y, s, a)
+  local icon
+  function L.icon(...) return icon(...) end
+  function icon(x, y, s, a)
     local img = U.iconImage()
     if not img then return end
     love.graphics.setColor(1, 1, 1, a or 1)
@@ -344,10 +356,10 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   end
   local INK, SHADE = { 1, 1, 1, 1 }, { 0.28, 0.02, 0.1, 1 }
   local opts = { color = INK, shadow = SHADE }
-  local function button(b)
+  function L.button(b, font)
     local X = deps.X
     if not X.offered(b) then return end
-    local G, B, ui = love.graphics, L.BUTTON, b.ui
+    local G, B = love.graphics, L.BUTTON
     local lit = X.picked(b)
     local pulse = 0.5 + 0.5 * sin(clock() * 5)
     if lit then
@@ -363,12 +375,12 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     G.setColor(1, 1, 1, lit and 0.28 or 0.16)
     G.rectangle("fill", B.x + 2, B.y + 2, B.w - 4, (B.h - 4) / 2, 3, 3)
     icon(B.x + 7, B.y + B.h / 2, lit and 9 + pulse or 9)
-    if ui and ui.normal then
+    if font then
       G.setColor(1, 1, 1, 1)
       local word = T.game("DYNAMAX")
-      local w = ui.normal:width(word)
+      local w = font:width(word)
       local x0, x1 = B.x + 12, B.x + B.w - B.keyW
-      ui.normal:draw(word, floor(x0 + (x1 - x0 - w) / 2 + 0.5), B.y + 1, opts)
+      font:draw(word, floor(x0 + (x1 - x0 - w) / 2 + 0.5), B.y + 1, opts)
       -- (its key: a cap at the right end)
       local kx = B.x + B.w - B.keyW
       G.setColor(0.1, 0.1, 0.14, 1)
@@ -377,7 +389,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       G.rectangle("line", kx + 0.5, B.y + 3.5, 9, B.h - 7, 3, 3)
       G.setColor(1, 1, 1, 1)
       local label = keyLabel()
-      ui.normal:draw(label, floor(kx + (11 - ui.normal:width(label)) / 2 + 0.5), B.y + 1, opts)
+      font:draw(label, floor(kx + (11 - font:width(label)) / 2 + 0.5), B.y + 1, opts)
     end
     G.setColor(1, 1, 1, 1)
   end
@@ -393,7 +405,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
 
   -- ------- the scene
 
-  local function shootTrainer(b, foe)
+  function L.shootTrainer(b, foe)
     -- (the trainer in two poses, the second with the arm up: drawn once each, in the update step)
     local G, Trainer = love.graphics, eng("Trainer")
     local n = foe and 1 or 2
@@ -424,7 +436,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   end
 
   local wall = 0
-  local function play(b, sc)
+  function L.play(b, sc)
     local now = clock()
     sc.t = sc.t + min(0.05, now - wall)
     wall = now
@@ -437,7 +449,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         sc.fired[i] = true
         local Se, Audio = H.stand["src.core.game3.se_ids"], H.stand["src.core.game3.audio"]
         if cue.se and Se.resolve(cue.se) then Audio.playSe(cue.se) end
-        if cue.cry then deps.bigCry(sc.mon.species) end
+        if cue.cry then deps.bigCry(L.species(sc.mon)) end
       end
     end
     if sc.gart then aim(sc.gart, now) end
@@ -447,35 +459,35 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     end
     if sc.t >= U.SM.END then
       L.scene, L.lift = nil, now
-      b:_display(sc.text, function() b:_advance() end)
+      L.tell(b, sc.text)
     end
   end
 
   -- the Dynamax of one: the scene and then its words, or the words alone with the battle's pictures off
   function L.begin(b, mon, grow, text)
     local ok, sc = pcall(function()
-      if not eng("Animation").enabled(b) or not b.animated or not U.SCENE.ON then return nil end
-      local foe = b:position(mon) == 2
+      if not L.wanted(b) or not U.SCENE.ON then return nil end
+      local foe = not L.isAlly(b, mon)
       local X = deps.X
       local s = { t = 0, fired = {}, foe = foe, mon = mon, grow = grow, text = text, battle = b,
-        ball = U.BALL_RGB[tonumber(mon.ball) or 4] or U.BALL_RGB[4], pic = plain(b, mon) }
+        ball = U.BALL_RGB[tonumber(mon.ball) or 4] or U.BALL_RGB[4], pic = L.plain(b, mon) }
       local gid = X.gmaxOf(b, mon)
-      local art = gid and artFor(mon.species, gid, not b:isAlly(mon), eng("Shiny").of(b.player, mon))
+      local art = gid and artFor(L.species(mon), gid, foe, L.isShiny(b, mon))
       if art then s.gart, s.gpic = art, { img = art.img, quad = aim(art, clock()), box = art.box } end
-      local okT, tr = pcall(shootTrainer, b, foe)
+      local okT, tr = pcall(L.shootTrainer, b, foe)
       if okT then s.trainer = tr else mod.log:warn("dynamax: the trainer's picture: %s", tostring(tr)) end
       return s
     end)
     if not ok then mod.log:warn("dynamax: its scene could not be made (%s)", tostring(sc)) end
     if ok and sc then
-      b.phase, b.actor, b.panel, b.message, b.printer, b.timer = "action", nil, nil, "", nil, nil
       wall = clock()
       L.scene, L.scenes = sc, (L.scenes or 0) + 1
+      L.hold(b)
       return
     end
     grow()
-    deps.bigCry(mon.species)
-    b:_display(text, function() b:_advance() end)
+    deps.bigCry(L.species(mon))
+    L.tell(b, text)
   end
   -- over the whole window (main.lua's render.hud)
   function L.drawScene(w, h)
@@ -495,14 +507,19 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
 
   -- ------- in the battle engine
 
-  function L.install(patch, Battle)
-    local X, Portrait, View = deps.X, eng("Portrait"), eng("View")
+  -- what the player last pressed with, for the button's key
+  function L.watchDevices(patch)
     local Input = H.engine("src.core.Input")
     for name, kind in pairs({ keypressed = "key", gamepadpressed = "pad", joystickpressed = "pad", overlayPressed = "touch" }) do
       if type(Input[name]) == "function" then
         patch(Input, name, function(orig) return function(...) device = kind return orig(...) end end)
       end
     end
+  end
+  function L.install(patch, Battle)
+    local X, Portrait, View = deps.X, eng("Portrait"), eng("View")
+    local Input = H.engine("src.core.Input")
+    L.watchDevices(patch)
 
     patch(eng("Widgets"), "hpBar", function(orig) return function(self, x, y, mon, ...)
       local r = orig(self, x, y, mon, ...)
@@ -549,7 +566,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         local x0, y0 = G.transformPoint(0, 0)
         local x1, y1 = G.transformPoint(256, 144)
         G.intersectScissor(x0, y0, max(0, x1 - x0), max(0, y1 - y0))
-        energy(min(0.05, love.timer.getDelta()), seen)
+        L.energy(min(0.05, love.timer.getDelta()), seen)
         G.pop()
       end
       local game = b.game
@@ -558,7 +575,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         G.push("all")
         if game and game.dualScreen then game:screen(2) end
         G.scale(2)
-        button(b)
+        L.button(b, b.ui.normal)
         if game and game.dualScreen then game:screen(1) end
         G.pop()
       end
@@ -568,7 +585,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       local sc = L.scene
       if sc and sc.battle == self then
         self.time = self.time + dt
-        return play(self, sc)
+        return L.play(self, sc)
       end
       -- (R in the move list, as the button)
       if Input:wasPressed("r") and X.offered(self) then X.toggle(self) end

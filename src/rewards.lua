@@ -220,8 +220,8 @@ return function(mod, deps)
     return nil
   end
 
-  -- a caught Pokemon on HeartGold: its personality worked out first (the boss's gender, shininess and,
-  -- fixed by its record, nature and ability), then given by the game's own catch (src/gen4/mons.lua)
+  -- a caught Pokemon on a DS game: its personality worked out first (the boss's gender, shininess and,
+  -- fixed by its record, nature and ability), then given by the game's own catch (src/gen4/mons.lua, src/gen5/mons.lua)
   function Rw.throwGen4(b, species, level, ball, rng, ivs, gender, shiny)
     local s = session()
     if not (s and species) then return false, "no species" end
@@ -338,11 +338,14 @@ return function(mod, deps)
   -- n TMs, all different: of the boss's types first, then any damaging one
   function Rw.tmsFor(types, n, rng)
     local list = tms()
+    -- (Black and White keep their TMs, one of each: those had already left out)
+    local owned = deps.gen4 and deps.gen4.owned
     local mine, rest = {}, {}
     local want = {}
     for _, t in ipairs(types or {}) do want[t] = true end
     for _, t in ipairs(list) do
-      if want[t.typeName] then mine[#mine + 1] = t else rest[#rest + 1] = t end
+      if owned and owned(t.id) then -- (had)
+      elseif want[t.typeName] then mine[#mine + 1] = t else rest[#rest + 1] = t end
     end
     local out = {}
     local function take(from)

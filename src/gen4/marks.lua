@@ -1,4 +1,4 @@
--- A Pokemon's Dynamax Level and G-Max Factor on HeartGold / SoulSilver, where no National Dex keeps
+-- A Pokemon's Dynamax Level and G-Max Factor on the DS games, where no National Dex keeps
 -- them: what WoobleDex's exports.dynamax answers on the Gen 3 games, kept in the mod's own save by the
 -- Pokemon's personality and its trainer's id (both stay through an evolution, a trade or the PC).
 --   H.dynamax: level, setLevel, hasFactor, setFactor, canDynamax, gmaxMoveOf, hasGmaxForm,
@@ -35,7 +35,7 @@ return function(mod, H)
   local function nationalOf(x)
     local species = tonumber(type(x) == "table" and x.species or x)
     local n = species and H.stand["src.core.game3.pokemon"].national(species)
-    return n, n ~= nil and n <= 493 and n ~= species
+    return n, n ~= nil and n <= H.lastSpecies and n ~= species
   end
 
   function Dx.level(mon)

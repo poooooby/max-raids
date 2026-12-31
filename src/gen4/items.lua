@@ -4,7 +4,8 @@ return function(mod, H)
   local stand = H.stand
   local floor, max, min = math.floor, math.max, math.min
 
-  local function inv() return H.g4("Inventory"), H.player(), H.cart() end
+  local function inv() return H.inventory(), H.player(), H.cart() end
+  function H.inventory() return H.g4("Inventory") end
 
   stand["src.core.game3.bag"] = {
     get = function(_, id)
@@ -60,7 +61,7 @@ return function(mod, H)
       local p = H.player()
       if not p then return 0 end
       local had = p.money or 0
-      p.money = min(999999, had + max(0, floor(n)))
+      p.money = min(H.moneyCap or 999999, had + max(0, floor(n)))
       return p.money - had
     end,
   }
