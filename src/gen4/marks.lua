@@ -31,7 +31,12 @@ return function(mod, H)
     all[key][field] = value
     mod.save:set(KEY, all)
   end
-  local function speciesOf(x) return tonumber(type(x) == "table" and x.species or x) end
+  -- its National No., and whether it is a form with a number of its own (a regional one)
+  local function nationalOf(x)
+    local species = tonumber(type(x) == "table" and x.species or x)
+    local n = species and H.stand["src.core.game3.pokemon"].national(species)
+    return n, n ~= nil and n <= 493 and n ~= species
+  end
 
   function Dx.level(mon)
     local m = marks(mon)
@@ -44,10 +49,13 @@ return function(mod, H)
   end
   function Dx.setFactor(mon, on) mark(mon, "factor", on and true or nil) end
   function Dx.canDynamax(x)
-    local n = speciesOf(x)
+    local n = nationalOf(x)
     return n ~= nil and not NO_DYNAMAX[n]
   end
-  function Dx.gmaxMoveOf(x) return H.gmaxForms[speciesOf(x) or 0] end
+  function Dx.gmaxMoveOf(x)
+    local n, regional = nationalOf(x)
+    return n and not regional and H.gmaxForms[n] or nil
+  end
   function Dx.hasGmaxForm(x) return Dx.gmaxMoveOf(x) ~= nil end
   function Dx.canGigantamax(mon) return Dx.hasFactor(mon) and Dx.hasGmaxForm(mon) and Dx.canDynamax(mon) end
   function Dx.hpMult(level) return 1.5 + 0.05 * math.max(0, math.min(10, tonumber(level) or 0)) end

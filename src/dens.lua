@@ -147,14 +147,21 @@ return function(mod, deps)
       tiers = {}
       for _, key in ipairs(Bosses.ORDER or {}) do
         local b = Bosses[key]
-        -- (a game whose Pokemon end at a number: only the forms of those it has)
-        if b and (not deps.lastSpecies or b.national <= deps.lastSpecies) then
+        -- (HeartGold: only the forms of Pokemon it has, the cartridge's and other mods')
+        if b and (not deps.hasNational or deps.hasNational(b.national)) then
           tiers[b.stars] = tiers[b.stars] or {}
           table.insert(tiers[b.stars], key)
         end
       end
     end
     return tiers[stars] or {}
+  end
+
+  -- (HeartGold) a live den whose Pokemon the game no longer has: the mod that brought it is off
+  function Dn.bossGone(den)
+    if not (deps.hasNational and den.active and den.boss and not den.done) then return false end
+    local b = Bosses[den.boss]
+    return not (b and (b.slot or deps.hasNational(b.national)))
   end
 
   -- a den for a new day: active or quiet, its tier, its beam and boss (pure but for `pickDyna`):
@@ -613,7 +620,7 @@ return function(mod, deps)
     local today, badges = Dn.today(), nil
     local retry = false
     for i, den in ipairs(list) do
-      if den.day ~= today then
+      if den.day ~= today or Dn.bossGone(den) then
         badges = badges or Dn.badges()
         local Dy = deps.Dyna
         Dn.roll(den, today, badges, Dn.rng(seedOf(tostring(trainerId()) .. ":" .. mapId .. ":" .. i .. ":" .. today)),

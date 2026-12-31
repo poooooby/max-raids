@@ -608,7 +608,7 @@ return function(mod)
     end
     local ok, dn = pcall(makeDens, mod, { N = N, Bosses = Bosses, Dyna = Dyna, open = function(den) return Raid.openDen(den) end, T = T,
       openUltra = UltraRide and function(den) return Raid.openUltra(den) end or nil,
-      gen4 = Host, lastSpecies = Host and 493 or nil,
+      gen4 = Host, hasNational = Host and Host.hasNational or nil,
       clockSource = clockSource, gift = function() return giftRows and giftRows() or nil end })
     if ok and type(dn) == "table" then
       Dens = dn
@@ -766,7 +766,7 @@ return function(mod)
         mode = function() return dmaxForced or mod.options:get("dynamax") or "league" end,
         spot = function() return Dens ~= nil and Dens.liveHere ~= nil and Dens.liveHere() end,
         awake = function() return Dens ~= nil and Dens.awake ~= nil and Dens.awake() == true end,
-        formOf = function(species) return Host.gmaxForms[species] end,
+        formOf = function(species) return Host.dynamax.gmaxMoveOf(species) end,
         formOk = function(species) return Host.dynamax.canDynamax(species) end }
       shared.look = makeGen4DmaxLook(mod, Host, shared)
       local X = makeGen4Dmax(mod, Host, shared)

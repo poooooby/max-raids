@@ -505,14 +505,24 @@ return function(mod, deps)
       for _, name in ipairs(b.moves) do
         local mv = Bt.move(name, 99, 99)
         if mv then boss.moves[#boss.moves + 1] = mv
-        else mod.log:warn("raid boss %s: the game has no move %s", key, tostring(name)) end
+        elseif not deps.gen4 then mod.log:warn("raid boss %s: the game has no move %s", key, tostring(name)) end
       end
-    elseif b.slot and Pokemon and Pokemon.movesAtLevel then
-      -- (a Dynamax boss: the moves a wild one of its level knows)
-      local ok, ids = pcall(Pokemon.movesAtLevel, b.slot, level)
+    end
+    -- (a Dynamax boss: the moves a wild one of its level knows; on HeartGold a Gigantamax one's too, in
+    -- the place of its newer moves the game has not, those that do damage first)
+    local wild = not b.moves or deps.gen4 and #boss.moves < min(4, #b.moves)
+    if wild and mon.species > 0 and Pokemon and Pokemon.movesAtLevel then
+      local ok, ids = pcall(Pokemon.movesAtLevel, mon.species, level)
+      local has, own = {}, {}
+      for _, mv in ipairs(boss.moves) do has[mv.num] = true end
       for _, id in ipairs(ok and type(ids) == "table" and ids or {}) do
         local mv = tonumber(id) and tonumber(id) > 0 and Bt.move(tonumber(id), 99, 99)
-        if mv then boss.moves[#boss.moves + 1] = mv end
+        if mv and not has[mv.num] then own[#own + 1] = mv end
+      end
+      for pass = 1, b.moves and 2 or 1 do
+        for _, mv in ipairs(own) do
+          if not b.moves or (#boss.moves < 4 and (pass == 1) == not mv.status) then boss.moves[#boss.moves + 1] = mv end
+        end
       end
     end
     -- the raid's own: its barriers (its tier's HP shares; the segments from its base Def + Sp. Def),

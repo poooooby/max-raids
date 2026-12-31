@@ -131,7 +131,7 @@ local function body(game, log)
   check(not M.state().active and Us.battle() == b, "the raid's layer is gone, the battle ours")
   check(not b.trainer and not b.transition, "a wild one, straight in")
   log("foe", b.foe.name, b.foe.species, "Lv", b.foe.level, "world", tostring(wantWorld), "legend", tostring(run.done.legend))
-  check(b.foe.species <= 493, "a Pokemon of this game")
+  check(M.gen4 == nil or b.foe.species <= 493 or require("src.core.game4.Species").added(b.foe.species), "a Pokemon of this game")
   if legend == "legend" then
     check(require("src.core.game4.battle.Shiny").of(p, b.foe) and true or false, "shiny, as its hole said")
   end

@@ -669,7 +669,10 @@ return function(mod, deps)
   -- ------- the den screen: what a den holds today, and the four who go in
 
   -- the den screen (src/den_screen.lua): the four slots, PARTY / PC, START / EXIT
-  Rd.noBeasts = deps.gen4 ~= nil   -- (a game that ends before the Ultra Beasts)
+  -- (a game without the Ultra Beasts: HeartGold, unless another mod brings them)
+  function Rd.noBeasts()
+    return deps.gen4 ~= nil and not (deps.gen4.hasNational and deps.gen4.hasNational(793))
+  end
   local Den = deps.makeDen and deps.makeDen(mod, { Rd = Rd, Bosses = Bosses, Battle = Battle, Pick = deps.Pick, Pad = Pad, T = T, cjk = deps.cjk,
     UI = deps.UltraUI, makeUltraScreen = deps.makeUltraScreen, makeDenLobby = deps.makeDenLobby,
     boxes = deps.gen4 and deps.gen4.boxes }) or nil

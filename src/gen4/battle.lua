@@ -23,12 +23,14 @@ return function(mod, H, loadSibling)
   end
   function Moves.get(ref)
     local num = tonumber(ref) or Moves.numForName(ref)
-    if not num or num < 1 or num > 467 then return nil end
+    if not num or num < 1 then return nil end
     if moveRecords[num] then return moveRecords[num] end
     local Data, cart, ids = H.g4("battle.Data"), H.cart(), H.ids()
     if not (Data and cart and ids) then return nil end
-    local m = Data.move(cart, num, {})
+    -- (the cartridge's 467, and those a mod registered)
     local name = ids:name("move", num)
+    if not name then return nil end
+    local m = Data.move(cart, num, {})
     local own = Extra[name]
     local rec = { id = name, numId = num, name = m.name, type = m.type, power = m.power, accuracy = m.accuracy,
       pp = m.maxPP, priority = m.priority, flags = m.flags, target = TARGET[m.target] or 0, category = m.category,

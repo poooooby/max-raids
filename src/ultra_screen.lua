@@ -23,10 +23,8 @@ return function(mod, deps)
     yellow = { T.mark("Cave World"), T.mark("Deep caverns glittering with crystal.") },
     white = { T.mark("Ultra Beast worlds"), T.mark("Strange lands where the Ultra Beasts live.") },
   }
-  -- (a game that ends before the Ultra Beasts: HeartGold, SoulSilver)
-  if Rd.noBeasts then
-    US.BEYOND.white = { T.mark("Distant worlds"), T.mark("Strange lands at the far end of Ultra Space.") }
-  end
+  -- (the white light's in a game without the Ultra Beasts: HeartGold, SoulSilver)
+  US.DISTANT = { T.mark("Distant worlds"), T.mark("Strange lands at the far end of Ultra Space.") }
   US.LIGHT_NAME = {
     red = T.mark("Red light"), blue = T.mark("Blue light"), green = T.mark("Green light"),
     yellow = T.mark("Yellow light"), white = T.mark("White light"),
@@ -248,7 +246,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     local o = look(0.07, 0.04, 0.17, 0.66 * A)
     o.shadow, o.rim = 0.4 * A, 0.28 * A
     UI.glass(G, x, y, w, h, 12 * u, o)
-    local b = US.BEYOND[r.ultra] or US.BEYOND.white
+    local b = r.ultra == "white" and Rd.noBeasts() and US.DISTANT or US.BEYOND[r.ultra] or US.BEYOND.white
     UI.tier(G, 1, x + 26 * u, y + h / 2, 9 * u, c, A, r.t)
     local tx = x + 48 * u
     UI.plain(G, T("MOST LIKELY BEYOND"), tx, y + 8 * u, 9 * u, true, c[1] * 0.4 + 0.6, c[2] * 0.4 + 0.6, c[3] * 0.4 + 0.6, 0.85 * A)

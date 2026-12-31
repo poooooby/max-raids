@@ -30,9 +30,10 @@ return function(mod, H, deps)
   local arts = {}
   local function artFor(species, gid, front, shiny)
     local pick
+    local national = H.stand["src.core.game3.pokemon"].national(species)
     for _, key in ipairs(Bosses.ORDER) do
       local rec, sp = Bosses[key], Sprites[key]
-      if rec.gmax == gid and rec.national == species and sp and (front or sp.back) then pick = pick or key end
+      if rec.gmax == gid and rec.national == national and sp and (front or sp.back) then pick = pick or key end
     end
     if not pick then return nil end
     local sp = Sprites[pick]

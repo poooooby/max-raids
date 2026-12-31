@@ -128,10 +128,18 @@ return function(mod, H)
 
   -- ------- species facts
 
+  -- the cartridge's species, 1 to 493, and those a mod registered (WoobleDex's), which have numbers of
+  -- their own from 552 and a National No. beside them
+  local function known(species)
+    if not species then return false end
+    if species >= 1 and species <= 493 then return true end
+    local Species = H.g4("Species")
+    return Species ~= nil and Species.added ~= nil and Species.added(species) == true
+  end
   local function personal(species, form)
     local Forms = H.g4("Forms")
     local cart = H.cart()
-    if not (Forms and cart and species and species >= 1 and species <= 493) then return nil end
+    if not (Forms and cart and known(species)) then return nil end
     return cart:member("a/0/0/2", Forms.index(species, form or 0))
   end
   local function message(bank, id)
@@ -140,14 +148,32 @@ return function(mod, H)
   end
   H.personal, H.message = personal, message
 
+  -- (a mod's species by National No.: the lowest number of those that share one, the others its forms;
+  -- kept once an adventure is open, every mod having registered by then)
+  local byNational = nil
+  H.atEnd(function() byNational = nil end)
   function Pokemon.speciesFromNational(n)
     n = tonumber(n)
-    return n and n >= 1 and n <= 493 and n or nil
+    if not n or n < 1 then return nil end
+    if n <= 493 then return n end
+    if byNational then return byNational[n] end
+    local Species, cart = H.g4("Species"), H.cart()
+    if not (Species and Species.list and cart) then return nil end
+    local out = {}
+    for _, species in ipairs(Species.list(cart)) do
+      local own = Species.national(cart, species)
+      if not out[own] or species < out[own] then out[own] = species end
+    end
+    if H.player() then byNational = out end
+    return out[n]
   end
   function Pokemon.national(species)
     species = tonumber(species)
-    return species and species >= 1 and species <= 493 and species or nil
+    if not known(species) then return nil end
+    if species <= 493 then return species end
+    return H.g4("Species").national(H.cart(), species)
   end
+  function H.hasNational(n) return Pokemon.speciesFromNational(n) ~= nil end
   function Pokemon.speciesOf(mon) return type(mon) == "table" and mon.species or tonumber(mon) end
   function Pokemon.isEgg(mon) return type(mon) == "table" and mon.isEgg == true end
   function Pokemon.name(species) return message(237, tonumber(species)) or "?" end
@@ -169,7 +195,7 @@ return function(mod, H)
   local function record(species)
     species = tonumber(species)
     local ids = H.ids()
-    return ids and species and species >= 1 and species <= 493 and H.record("pokemon", ids:name("species", species)) or nil
+    return ids and known(species) and H.record("pokemon", ids:name("species", species)) or nil
   end
   local function number(kind, id) local ids = H.ids(); return ids and id and ids:id(kind, id) or nil end
   function Pokemon.types(species)
@@ -315,7 +341,9 @@ return function(mod, H)
   stand["src.core.game3.dex"] = {
     isCaught = function(_, species)
       local p = H.player()
-      return p ~= nil and p.caught ~= nil and p.caught[tostring(species)] == true
+      local Species = H.g4("Species")
+      local key = Species and Species.key and Species.key(tonumber(species) or 0) or tostring(species)
+      return p ~= nil and p.caught ~= nil and p.caught[key] == true
     end,
   }
 
