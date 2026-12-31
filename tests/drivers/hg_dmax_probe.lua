@@ -248,6 +248,7 @@ local function body(game, log)
   if not only or only == "double" then
     Dens.setAwake(true)
     seen, twins = {}, true
+    local before = L.scenes or 0
     local b = begin({ { 242, 40 }, { 131, 40 } })
     b = toChoose()
     if check(b ~= nil and b.double, "a double battle") then
@@ -265,7 +266,7 @@ local function body(game, log)
       if b.menu == "target" then b:keypressed("z") end
       b = toChoose()
       check(X.on[first] ~= nil and X.on[second] == nil, "the first stands giant")
-      check(L.scenes == 2, "the foe's last grows too: " .. tostring(L.scenes))
+      check(L.scenes - before == 2, "the foe's last grows too: " .. tostring(L.scenes - before))
       if b then U.wait(30) shot("t01_double") end
     end
     game.battle = nil

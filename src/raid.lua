@@ -800,9 +800,13 @@ return function(mod, deps)
         local ok, done = true, true
         if Scene and Scene.warm then ok, done = pcall(Scene.warm) end
         if not ok or done then
-          if Fx and Fx.warm then pcall(Fx.warm) end
-          if Rd.prepIcons then pcall(Rd.prepIcons) end
-          st.made = true
+          if Fx and Fx.warm and not st.icons then pcall(Fx.warm) end
+          if Rd.prepIcons and not st.icons then pcall(Rd.prepIcons) end
+          st.icons = true
+          -- (the look's shaders, fonts and pictures, a few a step)
+          local okL, doneL = true, true
+          if Rd.Look then okL, doneL = pcall(Rd.Look.warm, love.graphics.getDimensions()) end
+          st.made = not okL or doneL
         end
       until st.made or love.timer.getTime() - t0 >= Rd.DEN_FADE.WARM_S
     end
@@ -1523,6 +1527,10 @@ return function(mod, deps)
       c.item = row.id
       Rd.setMenu("target", 1)
       Rd.moveList()
+      -- (on the first it can be used on)
+      for i, row2 in ipairs(c.moveList) do
+        if row2.live ~= false then c.cursor = i; break end
+      end
       return true
     elseif c.menu == "target" then
       if c.moveSlot and c.allPick then
@@ -1724,6 +1732,26 @@ return function(mod, deps)
     return nil
   end
 
+  -- the status shown over a battler's card (b.codeShown: BRN .. FRZ, CNF): its own at the commands;
+  -- in the turn it follows the events, as the battlers already hold the turn's end
+  local function statusNow(b) b.codeShown = b.status or (b.confused and "CNF") or nil end
+  local function statusTold(e)
+    local b = e.who or e.target
+    if not b then return end
+    if e.kind == "faint" then b.codeShown = nil
+    elseif e.kind == "status" then
+      if e.status then b.codeShown = e.status
+      elseif e.confused then b.codeShown = b.codeShown or "CNF"
+      elseif b.codeShown and not (b.status or b.confused) then b.codeShown = nil
+      elseif b.codeShown == "CNF" and not b.confused then b.codeShown = nil end
+    end
+  end
+  function Rd.statusOf(b)
+    if not b then return nil end
+    if not (r and r.phase == "battle") then statusNow(b) end
+    return b.codeShown
+  end
+
   function Rd.fight()
     if not (r and r.sim) then return false end
     local choices = {}
@@ -1736,6 +1764,8 @@ return function(mod, deps)
       Lg.sync(r.log, r.sim:everyone())
       Lg.turn(r.log, r.sim.turnNo, r.sim.rules.TURNS or 10)
     end
+    for i = 1, 4 do local m = r.members[i]; if m and m.b then statusNow(m.b) end end
+    if r.boss then statusNow(r.boss) end
     r.events = r.sim:turn(choices)
     r.evI, r.evT, r.evDur = 0, r.t, 0
     r.bossShow, r.rows = false, {}
@@ -2590,6 +2620,7 @@ return function(mod, deps)
     local E = Rd.EVENT
     r.evT = r.t
     showFor(e)
+    statusTold(e)
     if e.fieldType then r.fieldShown = e.fieldType end
     -- the weather / terrain shown (Fx draws them from the field's record): from this event on, the
     -- last one fading
@@ -2807,13 +2838,13 @@ return function(mod, deps)
   -- free: it bursts. BALL_M its diameter in metres (a member stands 1.1), SMALL_M the real ball's.
   -- Lengths in the raid's seconds (the slow stretch runs longer in real time); the _S marks are
   -- shares of the lob's length.
-  Rd.THROW = { APPEAR = 0.25, TOSS = 0.95, TOSS_H = 1.3, TOSS_SPINS = 1.5, COCK = 0.32,
-    COCK_BACK = { 0.35, -0.35, 0.7 }, LOB = 1.3, LOB_ARC = 3.2, LOB_EASE = 1.7,
-    SLOW_S = 0.22, OPEN_S = 0.5, SUCK_S = 0.56, OPEN = 0.25, CLOSE = 0.08, SLAM = 0.42, SLAM_HOP = 0.25,
+  Rd.THROW = { APPEAR = 0.2, TOSS = 0.55, TOSS_H = 0.8, TOSS_SPINS = 1, COCK = 0.24,
+    COCK_BACK = { 0.35, -0.35, 0.7 }, LOB = 1.25, LOB_ARC = 1.1, LOB_EASE = 2.4,
+    SLOW_S = 0.3, OPEN_S = 0.36, SUCK_S = 0.42, OPEN = 0.16, CLOSE = 0.08, SLAM = 0.36, SLAM_HOP = 0.25,
     SLOW = 0.5, SLOW_IN = 0.3,
     AIM_BIAS = 0.5, AIM_PITCH = 0.3, STREAMS = 16,
     CHASE = { BACK = 6.0, UP = 1.8, SIDE = 2.0, LOOK_K = 0.5, FOV = 54, IN0 = 0.08, IN1 = 0.32 },
-    SETTLE = 0.5, CHECK = 1.3, CHECKS = 3, LEAN = 0.3, FLARE = 0.35, SHRINK = 0.65, GOTCHA = 1.2,
+    SETTLE = 0.35, CHECK = 0.72, CHECKS = 3, LEAN = 0.34, FLARE = 0.25, SHRINK = 0.45, GOTCHA = 1.0,
     BALL_M = 2.2, SMALL_M = 0.4 }
   local BALL_RGB = {
     ITEM_POKE_BALL = { 0.9, 0.15, 0.15 }, ITEM_GREAT_BALL = { 0.2, 0.45, 0.95 }, ITEM_ULTRA_BALL = { 0.95, 0.8, 0.15 },
@@ -2821,6 +2852,10 @@ return function(mod, deps)
     ITEM_NET_BALL = { 0.2, 0.75, 0.75 }, ITEM_DIVE_BALL = { 0.3, 0.6, 0.95 }, ITEM_NEST_BALL = { 0.55, 0.8, 0.2 },
     ITEM_REPEAT_BALL = { 0.95, 0.5, 0.15 }, ITEM_TIMER_BALL = { 0.95, 0.95, 0.95 },
   }
+
+  -- the ball's markings (fx.lua drawBall `kind`), and the wobbles' marks
+  local PUSH = { "push1", "push2", "push3", "push4" }
+  local BALL_KIND = { ITEM_GREAT_BALL = 1, ITEM_ULTRA_BALL = 2, ITEM_MASTER_BALL = 3 }
 
   -- the choice, as Sword / Shield's (Wooble's screenshots): two pills at the lower right, Catch and
   -- Don't Catch; Catch opens the ball box - the ball's name, how many, left / right through every ball
@@ -2906,7 +2941,7 @@ return function(mod, deps)
     return true
   end
 
-  local catchWhere = { catch = {}, leave = {}, left = {}, right = {}, use = {}, panel = {} }
+  local catchWhere = { catch = {}, leave = {}, left = {}, right = {}, use = {}, back = {}, panel = {} }
   Rd.catchWhere = catchWhere
   local function rsetC(t, x, y, w, h) t.x, t.y, t.w, t.h = x, y, w, h; return t end
 
@@ -3034,6 +3069,7 @@ return function(mod, deps)
       if hit(W.left) then Rd.catchBall(-1)
       elseif hit(W.right) then Rd.catchBall(1)
       elseif hit(W.use) then Rd.pickBall()
+      elseif hit(W.back) then Rd.catchBack()
       elseif not hit(W.panel) then Rd.catchBack() end
     end
     return true
@@ -3073,7 +3109,7 @@ return function(mod, deps)
     m.done = m.check + T.CHECK * T.CHECKS
     m.shrink = m.done + T.FLARE
     m.small = m.shrink + T.SHRINK
-    m.gotcha = m.small + 0.2
+    m.gotcha = m.small + 0.08
     return m
   end
   Rd.throwTimes = throwTimes
@@ -3275,7 +3311,10 @@ return function(mod, deps)
     -- the boss: drawn in through the open ball, all in by the time it shuts
     local inBy = M.close - 0.05 * TH.LOB
     if u < M.suck then r.shrink = 1
-    elseif u < inBy then r.shrink = 1 - smoothstep(M.suck, inBy, u)
+    elseif u < inBy then
+      -- (it holds against the pull, shuddering, then goes all at once)
+      local v = (u - M.suck) / (inBy - M.suck)
+      r.shrink = max(0, min(1, 1 - v ^ 2.4 - 0.05 * sin(v * pi * 7) * (1 - v)))
     else r.shrink = 0 end
     local b = Bosses[r.key]
     local name = b and b.name or T("It")
@@ -3364,6 +3403,12 @@ return function(mod, deps)
         end
       end
     end
+    -- each wobble a step nearer
+    for k = 1, TH.CHECKS do
+      if once(PUSH[k] or "push", M.check + (k - 1) * TH.CHECK) and Scene then
+        Scene.shot({ eye = { Gr.X, 1.5 - 0.12 * k, Gr.Z + 4.75 - 0.6 * k }, look = { Gr.X, 1.45 - 0.1 * k, Gr.Z }, fov = 56 - 2 * k }, TH.CHECK * 0.55)
+      end
+    end
     if th.caught then
       if once("flare", M.shrink) and Fx then
         Fx.flash({ 1, 1, 1 }, 0.75, 0.4, r.t)
@@ -3379,7 +3424,7 @@ return function(mod, deps)
           if p then p.grow = 0 end
         end
       end
-      if once("say", M.gotcha + 0.3) then Rd.say(T("Gotcha! %s was caught!", name)) end
+      if once("say", M.gotcha + 0.1) then Rd.say(T("Gotcha! %s was caught!", name)) end
     elseif once("burst", M.done) then
       Rd.say(T("Oh no! %s broke free!", name))
       th.burstAt = r.t
@@ -3398,9 +3443,9 @@ return function(mod, deps)
       r.shrink = min(1, v / 0.4)
       r.bossFade = v < 1.6 and 1 or max(0, 1 - (v - 1.6) / 0.6)
     end
-    local endAt = th.caught and (M.gotcha + 0.3) or M.done
+    local endAt = th.caught and (M.gotcha + 0.1) or M.done
     th.said.out = u >= endAt
-    local holdUntil = endAt + (Rd.chars(r.say) / Rd.MSG.CPS) + 1.2 + (th.caught and 0 or 2.2)
+    local holdUntil = endAt + (Rd.chars(r.say) / Rd.MSG.CPS) + (th.caught and 0.7 or 3.4)
     if th.caught and th.info and th.info.toPC and u >= holdUntil and not th.said.pc then
       th.said.pc = true
       th.pcAt = u
@@ -3441,7 +3486,12 @@ return function(mod, deps)
     r.outroT = r.t
     r.say = nil
     r.bossGone = true
-    if Scene then Scene.shot("wide", 0) end
+    if Scene and r.throw and r.throw.caught then
+      -- (on the ball where it lies, easing in)
+      local _, _, Gr = throwPlaces()
+      Scene.shot({ eye = { Gr.X + 0.5, 1.0, Gr.Z + 4.6 }, look = { Gr.X, 0.5, Gr.Z }, fov = 42 }, 0)
+      Scene.shot({ eye = { Gr.X + 0.5, 0.9, Gr.Z + 3.9 }, look = { Gr.X, 0.4, Gr.Z }, fov = 42 }, 1.3)
+    elseif Scene then Scene.shot("wide", 0) end
     return true
   end
 
@@ -3654,11 +3704,13 @@ return function(mod, deps)
     local moves = r.cmd.menu ~= "main"
     local n = moves and max(1, #(r.cmd.moveList or {})) or #Pad.ITEMS
     -- (on the second screen the D-pad moves by where the buttons are: Pad.secondMove)
-    local spatial = deps.padOnSecond() and Pad.secondMove
+    -- (and so on an upright screen's pad, laid out the same)
+    local second = deps.padOnSecond()
+    local spatial = (second or r.tall) and Pad.secondMove
     local dir = dirOf(input)
     -- (whom: the four across, or two by two on the second screen, the boss above them)
     -- (the D-pad on the second screen shows the cursor there from then on)
-    if dir and spatial then r.padHi = true end
+    if dir and second then r.padHi = true end
     if dir and r.cmd.menu == "target" and Pad.targetMove then
       r.cmd.cursor = Pad.targetMove(r.cmd.moveList, r.cmd.cursor, dir, spatial and true or false)
     elseif dir and spatial then r.cmd.cursor = Pad.secondMove(r.cmd.menu, r.cmd.cursor, n, dir)
@@ -3698,8 +3750,8 @@ return function(mod, deps)
   function INPUT.ask(input)
     if not r.ask then return end
     if r.ask.kind == "yesno" then
-      -- (Yes / No side by side on the second screen: left / right there)
-      local across = deps.padOnSecond() and (input:wasPressed("left") or input:wasPressed("right"))
+      -- (Yes / No side by side on the second screen and an upright one: left / right there)
+      local across = (deps.padOnSecond() or r.tall) and (input:wasPressed("left") or input:wasPressed("right"))
       if deps.padOnSecond() and (across or input:wasPressed("up") or input:wasPressed("down")) then r.padHi = true end
       if input:wasPressed("up") or input:wasPressed("down") or across then r.cmd.cursor = 3 - r.cmd.cursor
       elseif input:wasPressed("a") then Rd.answer(r.cmd.cursor == 1)
@@ -4026,7 +4078,9 @@ return function(mod, deps)
     if part == "say" then a = 0 end
     -- (no boss block once it is in the ball or gone, nor over the rewards and what follows)
     if not phaseRow().hud then a = 0 end
-    if a > 0.01 then
+    if a > 0.01 and Rd.Look then
+      Rd.Look.boss(G, w, h, r, a)
+    elseif a > 0.01 then
       local B = Rd.BOSS_HUD
       local f = font(h * B.NAME)
       G.setFont(f)
@@ -4102,7 +4156,9 @@ return function(mod, deps)
         end
       end
     end
-    if r.say and part ~= "top" then
+    if r.say and part ~= "top" and Rd.Look then
+      Rd.Look.say(G, w, h, r, floor((r.t - (r.sayT or 0)) * Rd.MSG.CPS))
+    elseif r.say and part ~= "top" then
       local M = Rd.MSG
       local bh = h * M.BAND_H
       local by = h - bh - h * M.GAP
@@ -4254,7 +4310,11 @@ return function(mod, deps)
       Fx.draw(G, w, h, r.t)
     end
     -- (the throw under the band, so the words stay clear of the ball and its crater)
-    if r.phase == "throw" then Rd.drawThrow(G, w, h) end
+    -- (caught, the ball lies there while the card comes in and again on the end card)
+    if r.phase == "throw" or (r.throw and r.throw.caught
+      and (r.phase == "outro" or (r.phase == "rewards" and r.t - (r.rewardsT or r.t) < 0.4))) then
+      Rd.drawThrow(G, w, h)
+    end
     if r.phase == "outro" then
       local O = Rd.OUTRO
       Rd.drawIris(G, w, h, min(1, max(0, (r.t - r.outroT - O.HOLD) / O.CLOSE)))
@@ -4267,6 +4327,7 @@ return function(mod, deps)
     -- (the UI in its landscape box: the top's at the top, the foot's at the foot - Rd.uiBox)
     local uh, band, ch, card = Rd.uiBox(w, h)
     r.uiBand, r.uiCard, r.cardH = band, card, ch
+    r.tall = Rd.Look ~= nil and Rd.Look.isTall(w, uh)
     drawHud(G, w, uh, "top")
     shifted(G, band, function() drawHud(G, w, uh, "say") end)
     -- the commands: the order down the top left, the one choosing in the lower left, the pad (only
@@ -4284,7 +4345,11 @@ return function(mod, deps)
       -- (on the second screen when the pad is there)
       if not r.say and not deps.padOnSecond() and not (r.log and r.log.open) then shifted(G, band, function() Rd.drawCatch(G, w, uh) end) end
     elseif r.phase == "rewards" then
-      if card > 0 then
+      if Rd.Look then
+        -- (laid out for the whole window, upright or wide)
+        r.uiCard = 0
+        Rd.drawRewards(G, w, h)
+      elseif card > 0 then
         -- (the card's amber past its box, its purple foot carried down; fading in with it)
         local a = min(1, (r.t - (r.rewardsT or r.t)) / Rd.CARD.IN_S)
         G.setColor(0.97, 0.66, 0.1, a)
@@ -4292,7 +4357,7 @@ return function(mod, deps)
         G.setColor(0.6, 0.26, 0.62, a)
         G.rectangle("fill", 0, card + ch, w, h - card - ch)
       end
-      shifted(G, card, function() Rd.drawRewards(G, w, ch) end)
+      if not Rd.Look then shifted(G, card, function() Rd.drawRewards(G, w, ch) end) end
     elseif r.phase == "after" or r.phase == "leaveq" then
       if r.ask and r.ask.kind == "yesno" and Pad and not deps.padOnSecond() then
         shifted(G, band, function() Pad.draw(G, w, uh, r) end)
@@ -4326,7 +4391,8 @@ return function(mod, deps)
     end
     -- (broken free: the crater's rocks fade with the ball, so none is left over the party)
     local bv = th.burstAt and (r.t - th.burstAt) or nil
-    local rockA = bv and max(0, 1 - bv / 0.3) or 1
+    local rockA = bv and max(0, 1 - bv / 0.3) or (th.caught and u > M.shrink and max(0, 1 - (u - M.shrink) / 0.4)) or 1
+    if rockA <= 0 then th.rocks = nil end
     if th.rocks then
       for _, rk in ipairs(th.rocks) do if rk.Z < Z then Fx.rock(G, rk.X, 0, rk.Z, rk.size, rk.seed, rockA) end end
     end
@@ -4382,6 +4448,14 @@ return function(mod, deps)
     if x and not (bv and bv > 0.3) then
       o.now = r.t
       o.rgb = th.rgb
+      o.kind = BALL_KIND[th.ball and th.ball.key] or 0
+      -- (its shadow on the ground, tighter as it nears)
+      local gx, gy, gk = Fx.P(X, 0, Z)
+      if gx then
+        local up = max(0, Y - rad)
+        G.setColor(0, 0, 0, 0.42 / (1 + up * 0.7) * (o.alpha or 1))
+        G.ellipse("fill", gx, gy, rad * gk * (0.92 + up * 0.12), rad * gk * 0.2, 32)
+      end
       if bv then
         -- broken free: it bursts open, flaring, and is gone
         o.open = min(1, bv / 0.15)
@@ -4406,10 +4480,36 @@ return function(mod, deps)
   local cardRowBoxes = {}
   Rd.cardWhere = cardWhere
 
-  -- an item's bag icon (24 px), size px across: the FireRed bag's pictures, else Emerald's, else a dot.
-  -- alpha: 1 when not given
+  -- an item's bag icon (24 px), size px across: the FireRed bag's pictures (then its own drawing of
+  -- one, which a mod's items may go through), else Emerald's, else a dot. alpha: 1 when not given.
+  -- (the bags' drawing sets its own whole colour: faded by a shader)
+  local fadeShader
+  local ICON_DOT = { 0.35, 0.55, 0.9 }
+  local function bagDraw(G, draw, id, x, y, size, alpha, ...)
+    if alpha < 1 then
+      if fadeShader == nil then
+        local ok, sh = pcall(G.newShader, [[
+uniform mediump float fade;
+vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return Texel(tex, tc) * color * vec4(1.0, 1.0, 1.0, fade); }
+]])
+        fadeShader = ok and sh or false
+      end
+      -- (without it: nothing until the rest is whole)
+      if not fadeShader then return true end
+      fadeShader:send("fade", alpha)
+      G.setShader(fadeShader)
+    end
+    G.push()
+    G.translate(x, y)
+    G.scale(size / 24, size / 24)
+    local ok, drew = pcall(draw, id, 0, 0, ...)
+    G.pop()
+    if alpha < 1 then G.setShader() end
+    return ok and drew ~= false
+  end
   local function itemIcon(G, id, x, y, size, rgb, alpha)
     alpha = alpha or 1
+    if alpha <= 0 then return end
     local BC = engine("src.ui.game3.bag_chrome")
     local img = BC and BC.iconImage and select(2, pcall(BC.iconImage, id)) or nil
     if type(img) == "userdata" then
@@ -4419,16 +4519,11 @@ return function(mod, deps)
     end
     local RB = engine("src.ui.game3.rse.bag_chrome")
     if RB and RB.drawItemIcon and RB.manifest and select(2, pcall(RB.manifest)) then
-      -- (it sets its own colour, whole: nothing until the rest is)
-      if alpha < 1 then return end
-      G.push()
-      G.translate(x, y)
-      G.scale(size / 24, size / 24)
-      local ok = pcall(RB.drawItemIcon, id, 0, 0)
-      G.pop()
-      if ok then return end
+      if bagDraw(G, RB.drawItemIcon, id, x, y, size, alpha) then return end
+    elseif BC and BC.drawItemIcon and bagDraw(G, BC.drawItemIcon, id, x, y, size, alpha, 1) then
+      return
     end
-    local c = rgb or { 0.35, 0.55, 0.9 }
+    local c = rgb or ICON_DOT
     G.setColor(c[1], c[2], c[3], alpha)
     G.circle("fill", x + size / 2, y + size / 2, size * 0.38, 16)
   end
@@ -4453,8 +4548,12 @@ return function(mod, deps)
     local i = r.cardPrep
     if i == 0 then
       local h = r.cardH or love.graphics.getHeight()
-      font(h * 0.042)
-      font(h * 0.03)
+      if Rd.Look then
+        Rd.Look.warmCard(love.graphics.getDimensions())
+      else
+        font(h * 0.042)
+        font(h * 0.03)
+      end
     else
       local it = r.given and r.given.items and r.given.items[i]
       if not it then r.cardPrep = nil; return end
@@ -4629,7 +4728,7 @@ return function(mod, deps)
   end
 
   -- the end card: back to the den, then a circle closing on the middle to black
-  Rd.OUTRO = { HOLD = 1.1, CLOSE = 0.75, BLACK = 0.35 }
+  Rd.OUTRO = { HOLD = 0.3, CLOSE = 0.8, BLACK = 0.25 }
   function Rd.drawIris(G, w, h, f)
     if f <= 0 then return end
     G.push("all")
@@ -4638,6 +4737,15 @@ return function(mod, deps)
     local R0 = sqrt(w * w + h * h) / 2 + 2
     local ri = R0 * (1 - f) * (1 - f * 0.15)
     local cx, cy = w / 2, h / 2
+    if r and r.throw and r.throw.caught and Fx and Fx.P then
+      local _, _, Gr = throwPlaces()
+      local px, py = Fx.P(Gr.X, 0.19, Gr.Z)
+      if px then cx, cy, R0 = px, py, R0 * 1.35 end
+      -- (it stops round the ball a moment, then shuts)
+      local hold = h * 0.11
+      local q = f < 0.55 and 1 - (1 - f / 0.55) ^ 3 or 1
+      ri = f < 0.55 and R0 + (hold - R0) * q or f < 0.78 and hold or hold * (1 - ((f - 0.78) / 0.22) ^ 2)
+    end
     local N = 72
     for i = 0, N - 1 do
       local a0, a1 = i / N * 2 * pi, (i + 1) / N * 2 * pi
@@ -4676,6 +4784,15 @@ return function(mod, deps)
     view.phaseT = r and r.phaseT or nil
     view.trail = r and r.trail or nil
     return view
+  end
+  -- the raid's screens in the den screen's look (src/raid_look.lua): it draws in place of the pad's,
+  -- the battler HUD's, the boss's block, the words, the catch's and the card's own drawing, which
+  -- stand in without it
+  if deps.makeLook and deps.UltraUI and Pad and BattlerHud then
+    Rd.pixel = drawPixel
+    Rd.Look = deps.makeLook(mod, { makeTouchPad = deps.makeTouchPad, glass = deps.padGlass, cjk = deps.cjk,
+      Rd = Rd, Pad = Pad, Bh = BattlerHud, UI = deps.UltraUI, T = T, Bosses = Bosses, catchWhere = catchWhere,
+      padAway = deps.padOnSecond, frameBox = function() return loaded and loaded.box end })
   end
 
   return Rd

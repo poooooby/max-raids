@@ -129,7 +129,7 @@ local function body(game, log)
   -- a touch on Catch (the main screen's pill) opens the ball box, as A does
   local cw = R.catchWhere and R.catchWhere.catch
   if cw and cw.w then
-    local x, y = cw.x + cw.w / 2, cw.y + cw.h / 2
+    local x, y = cw.x + cw.w / 2, cw.y + cw.h / 2 + (R.current().uiBand or 0)
     love.touchpressed("probe", x, y, 0, 0, 1); U.wait(2); love.touchreleased("probe", x, y, 0, 0, 1); U.wait(4)
     log("after the touch on Catch: menu", tostring(R.current().cmd.menu))
     check(R.current().cmd.menu == "ballbox", "a touch on Catch opens the ball box")

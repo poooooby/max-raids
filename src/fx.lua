@@ -251,6 +251,8 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     else G2.circle("fill", x, y, r * 0.5, 20) end
   end
 
+  Fx.glow = glowAt
+
   -- an orb of energy r px out at (x, y); its soft glow without the shader
   local function orbAt(G2, x, y, r, tc, a, now)
     if a <= 0 or r <= 0 then return end
@@ -3263,9 +3265,11 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   --   rgb         the real ball's top colour
   --   button      the button's glow 0..1, buttonRGB its colour
   --   bright      extra light over the energy (a flash)
+  --   kind        its markings: nil / 0 none, 1 Great, 2 Ultra, 3 Master
   --   inner       0..1 the light inside it while open (the boss's energy going in)
   --   now }
   local BALL_NL, BALL_NJ = 14, 28
+  local BALL_GL, BALL_GJ = 24, 56     -- the GPU's mesh: finer, its outline round
   local ballMesh, ballV, ballN = nil, {}, 0
   local function ballReady()
     if ballMesh == nil then
@@ -3315,26 +3319,25 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     return cx + x * rad, cy - y * rad, Bf[9]
   end
   -- the same ball on the GPU: one static mesh (each face's six corners on the unit sphere, its cell
-  -- and its kind), turned, hinged and lit by a shader - no Lua a vertex. Drawn in three passes: the
-  -- faces turned away (the inside when open), the near ones, then the grid of light added over the
-  -- near side. The Lua mesh above stands in where the shader cannot be made.
-  local BALL_GLSL = ([[
+  -- and its half), turned, hinged, painted and lit by a shader - no Lua a vertex: the ball's own
+  -- markings (kind), its seam and button, the Dynamax energy winding round it (dyna). The inside is
+  -- drawn only while it is open. The Lua mesh above stands in where the shader cannot be made.
+  local BALL_GLSL = [[
 varying highp vec3 vN;
-varying highp vec2 vUV;
-varying mediump vec3 vFace;
+varying highp vec3 vP;
+varying mediump float vLid;
 #ifdef VERTEX
 attribute highp vec3 BallP;    // the corner on the unit sphere (y up its axis, z its front)
-attribute highp vec2 BallUV;   // the corner in cells: theta's row, phi's column
-attribute mediump vec3 BallF;  // the face's checker (0 / 1), band (0 / 1), lid (0 / 1)
-uniform highp vec3 bR;         // the ball's frame in the view: its right, up and front
+attribute mediump float BallL; // 1 the lid's
+uniform highp vec3 bR;
 uniform highp vec3 bU;
 uniform highp vec3 bF;
 uniform highp vec3 place;      // its middle on screen (x, y) and radius (px)
-uniform highp float hinge;     // the lid swung about its hinge (radians, 0 shut)
+uniform highp float hinge;
 vec4 position(mat4 transform_projection, vec4 vertex_position) {
   highp vec3 p = BallP;
   highp vec3 n = BallP;
-  if (BallF.z > 0.5) {
+  if (BallL > 0.5) {
     highp float c = cos(hinge);
     highp float s = sin(hinge);
     highp float zz = p.z + 1.0;
@@ -3343,71 +3346,121 @@ vec4 position(mat4 transform_projection, vec4 vertex_position) {
   }
   highp vec3 v = p.x * bR + p.y * bU + p.z * bF;
   vN = n.x * bR + n.y * bU + n.z * bF;
-  vUV = BallUV;
-  vFace = BallF;
+  vP = BallP;
+  vLid = BallL;
   return transform_projection * vec4(place.x + v.x * place.z, place.y - v.y * place.z, 0.0, 1.0);
 }
 #endif
 #ifdef PIXEL
-uniform mediump vec3 top;       // the real ball's top colour
-uniform mediump float dyna;     // 1 the Dynamax energy .. 0 the real ball
-uniform mediump float bright;   // extra light (a flash)
+uniform mediump vec3 top;       // the ball's top colour
+uniform mediump float kind;     // its markings: 0 none, 1 Great, 2 Ultra, 3 Master
+uniform mediump float dyna;     // 1 the Dynamax energy over it .. 0 the ball alone
+uniform mediump float bright;
 uniform mediump float alphaOut;
-uniform mediump float pass;     // 0 the far faces, 1 the near, 2 the grid over the near
-uniform mediump float lineW;    // half a grid line's width, in cells
+uniform mediump float nearSide; // 0 the inside, 1 the outside
+uniform highp float aa;         // a pixel, in radii
+uniform highp float clock;      // 0 .. 2 pi, over and over
+uniform mediump vec4 lamp;      // the button's light: colour, strength
+mediump float band(highp float d, highp float w) { return 1.0 - smoothstep(w - aa, w + aa, d); }
 vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   highp vec3 n = normalize(vN);
   bool front = n.z > 0.0;
-  if (front != (pass > 0.5)) discard;
-  if (pass > 1.5) {
-    // the grid of light: every row's edge but the poles, every other column's
-    mediump float fu = abs(fract(vUV.x + 0.5) - 0.5);
-    mediump float lat = (vUV.x > 0.5 && vUV.x < NL_LAST) ? 1.0 - smoothstep(lineW * 0.9, lineW * 1.6, fu) : 0.0;
-    mediump float st = max(0.12, sin(vUV.x * ROW_RAD));
-    mediump float fv = abs(fract(vUV.y * 0.5 + 0.5) - 0.5) * 2.0;
-    mediump float mer = 1.0 - smoothstep(lineW / st * 0.9, lineW / st * 1.6, fv);
-    return vec4(1.0, 0.75, 0.95, 0.55 * dyna * alphaOut * max(lat, mer)) * color;
+  if (front != (nearSide > 0.5)) discard;
+  highp vec3 p = normalize(vP);
+  highp float y = p.y;
+  if (!front) {
+    // the inside of a half: dark metal, ribbed, hot with the boss's energy toward its depth
+    mediump float depth = abs(y);
+    mediump vec3 c = mix(vec3(0.30, 0.31, 0.36), vec3(0.10, 0.09, 0.13), depth);
+    c *= 0.82 + 0.18 * smoothstep(-0.3, 0.3, sin(depth * 34.0));
+    c = mix(c, vec3(1.0, 0.32, 0.66), (0.35 + 0.5 * depth) * dyna);
+    c += vec3(1.0, 0.86, 0.95) * band(depth, 0.035) * 0.7;
+    return vec4(min(c + bright, vec3(1.0)), alphaOut) * color;
   }
-  // the real ball's colours (top, white foot, black band) blended to the energy's (pink, a checker of
-  // light cells, a red band), lit from the upper left, a rim on the near side
-  bool band = vFace.y > 0.5;
-  mediump vec3 c = band ? vec3(0.06, 0.06, 0.08) : (vFace.z > 0.5 ? top : vec3(0.95));
-  mediump vec3 e = band ? vec3(0.9, 0.12, 0.3) : vec3(1.0, 0.38 + 0.25 * vFace.x, 0.78 + 0.12 * vFace.x);
-  c = mix(c, e, dyna);
-  mediump float lam = max(0.0, dot(n, vec3(-0.42, 0.62, 0.66)));
-  mediump float shade = front ? 0.45 + 0.6 * lam : 0.35;
-  mediump float rim = front ? (1.0 - n.z) * (1.0 - n.z) * (0.15 + 0.6 * dyna) : 0.0;
-  if (!front) c *= vec3(0.6, 0.5, 0.6);
-  c = min(c * shade + vec3(rim, rim * 0.6, rim * 0.9) + bright, vec3(1.0));
-  return vec4(c, (1.0 - dyna * 0.35) * alphaOut) * color;
+  // ---- the paint: top, white foot, the ball's own markings
+  mediump float up = smoothstep(-aa, aa, y);
+  mediump vec3 paint = mix(vec3(0.93, 0.93, 0.96), top, up);
+  highp float ax = abs(p.x);
+  if (kind > 0.5 && kind < 1.5) {
+    // Great: a red flash over each shoulder
+    highp float d = abs(ax - 0.62 - 0.16 * y);
+    paint = mix(paint, vec3(0.88, 0.13, 0.16), band(d, 0.13) * up * smoothstep(0.10, 0.10 + 2.0 * aa, y));
+  } else if (kind > 1.5 && kind < 2.5) {
+    // Ultra: black, two gold stripes joined over the button
+    highp float d = min(abs(ax - 0.42), max(abs(y - 0.40) - 0.0, ax - 0.42));
+    paint = mix(paint, vec3(0.98, 0.78, 0.12), band(d, 0.105) * up);
+  } else if (kind > 2.5) {
+    // Master: a pink boss on each shoulder
+    highp float d = length(p - normalize(vec3(sign(p.x) * 0.66, 0.60, 0.46)));
+    paint = mix(paint, vec3(0.96, 0.36, 0.66), band(d, 0.30) * up);
+  }
+  // ---- the seam: a black belt, a groove either side of it
+  highp float s = abs(y);
+  mediump float belt = band(s, 0.075);
+  mediump float groove = (1.0 - smoothstep(0.075, 0.125, s)) * (1.0 - belt);
+  // ---- the button: a black collar, a chrome ring, the white button
+  highp float q = p.z > 0.0 ? length(p.xy) : 2.0;
+  mediump float collar = band(q, 0.27);
+  mediump float chrome = band(q, 0.205) * (1.0 - band(q, 0.165));
+  mediump float knob = band(q, 0.150);
+  mediump float cap = max(chrome, knob);
+  mediump vec3 dark = vec3(0.05, 0.045, 0.065);
+  mediump vec3 c = mix(paint * (1.0 - 0.45 * groove), dark, max(belt, collar));
+  c = mix(c, vec3(0.62, 0.63, 0.70), chrome);
+  c = mix(c, vec3(0.97), knob);
+  mediump float body = 1.0 - max(max(belt, collar), cap);
+  // ---- the Dynamax energy: its paint steeped in magenta, slow bright currents winding up round it
+  highp float lon = atan(p.x, p.z);
+  mediump float w1 = sin(lon * 2.0 + y * 7.0 - clock * 2.0 + 1.3 * sin(y * 5.0 + clock));
+  mediump float w2 = sin(lon * 3.0 - y * 9.0 + clock * 3.0 + 1.1 * sin(lon * 2.0 - clock));
+  mediump float cur = pow(max(0.0, 1.0 - abs(w1)), 5.0) + 0.35 * pow(max(0.0, 1.0 - abs(w2)), 9.0);
+  cur *= 1.0 - smoothstep(0.55, 0.92, s);
+  c = mix(c, c * vec3(0.92, 0.42, 0.62) + vec3(0.20, 0.0, 0.10), 0.62 * dyna * body);
+  // ---- the light: a key from the upper left, the ground's bounce, a soft window's shine, a rim
+  mediump vec3 L = vec3(-0.42, 0.62, 0.66);
+  mediump float ndl = dot(n, L);
+  mediump float wrap = clamp(ndl * 0.62 + 0.38, 0.0, 1.0);
+  mediump vec3 lit = vec3(0.17, 0.13, 0.20) + vec3(1.0, 0.98, 0.97) * wrap * wrap * 1.05;
+  lit += vec3(0.42, 0.10, 0.20) * max(0.0, -n.y) * 0.75;
+  c *= lit;
+  mediump vec3 hv = normalize(L + vec3(0.0, 0.0, 1.0));
+  mediump float ndh = max(0.0, dot(n, hv));
+  mediump float gloss = 1.0 - 0.55 * groove;
+  c += vec3(1.0) * (pow(ndh, 170.0) * 0.75 + pow(ndh, 22.0) * 0.13) * gloss;
+  mediump float fres = pow(1.0 - n.z, 3.0);
+  c += mix(vec3(0.55, 0.50, 0.70) * 0.45, vec3(1.0, 0.30, 0.62) * 1.25, dyna) * fres;
+  c += vec3(1.0, 0.45, 0.78) * cur * 0.34 * dyna * body;
+  // (the seam alight: the energy pressing at it)
+  c += vec3(1.0, 0.30, 0.55) * groove * (0.75 + 0.25 * sin(clock * 4.0)) * 0.9 * dyna * (1.0 - collar);
+  // ---- the button's own light
+  c = mix(c, lamp.rgb * 1.15, knob * lamp.a);
+  c += lamp.rgb * lamp.a * (1.0 - smoothstep(0.12, 0.62, q)) * 0.55;
+  c = min(c + bright, vec3(1.0));
+  // (its outline softened over a pixel)
+  mediump float edge = smoothstep(0.0, sqrt(aa * 2.2), n.z);
+  return vec4(c, alphaOut * edge) * color;
 }
 #endif
-]]):gsub("NL_LAST", ("%.1f"):format(BALL_NL - 0.5)):gsub("ROW_RAD", ("%.7f"):format(pi / BALL_NL))
+]]
   local ballGpu = { mesh = nil, shader = nil, failed = false, sent = {}, vR = { 0, 0, 0 }, vU = { 0, 0, 0 },
-    vF = { 0, 0, 0 }, vPlace = { 0, 0, 0 }, vTop = { 0, 0, 0 } }
+    vF = { 0, 0, 0 }, vPlace = { 0, 0, 0 }, vTop = { 0, 0, 0 }, vLamp = { 0, 0, 0, 0 } }
   -- the mesh and the shader, made once (Fx.warm makes them ahead); false where they cannot be
   local function ballGpuReady()
     if ballGpu.failed or not G then return false end
     if ballGpu.mesh then return true end
     local ok = pcall(function()
       local v = {}
-      for i = 0, BALL_NL - 1 do
-        local t0, t1 = i / BALL_NL * pi, (i + 1) / BALL_NL * pi
-        local tm = (t0 + t1) / 2
-        local band = abs(tm - pi / 2) < 0.13 and 1 or 0
-        local lid = i < BALL_NL / 2 and 1 or 0
-        for j = 0, BALL_NJ - 1 do
-          local p0, p1 = j / BALL_NJ * 2 * pi, (j + 1) / BALL_NJ * 2 * pi
-          local chk = ((i + j) % 2 == 0) and 1 or 0
-          local function corner(t, p, ti, pj)
-            v[#v + 1] = { sin(t) * cos(p), cos(t), sin(t) * sin(p), ti, pj, chk, band, lid }
-          end
-          corner(t0, p0, i, j); corner(t0, p1, i, j + 1); corner(t1, p1, i + 1, j + 1)
-          corner(t0, p0, i, j); corner(t1, p1, i + 1, j + 1); corner(t1, p0, i + 1, j)
+      for i = 0, BALL_GL - 1 do
+        local t0, t1 = i / BALL_GL * pi, (i + 1) / BALL_GL * pi
+        local lid = i < BALL_GL / 2 and 1 or 0
+        for j = 0, BALL_GJ - 1 do
+          local p0, p1 = j / BALL_GJ * 2 * pi, (j + 1) / BALL_GJ * 2 * pi
+          local function corner(t, p) v[#v + 1] = { sin(t) * cos(p), cos(t), sin(t) * sin(p), lid } end
+          corner(t0, p0); corner(t0, p1); corner(t1, p1)
+          corner(t0, p0); corner(t1, p1); corner(t1, p0)
         end
       end
-      ballGpu.mesh = G.newMesh({ { "BallP", "float", 3 }, { "BallUV", "float", 2 }, { "BallF", "float", 3 } },
-        v, "triangles", "static")
+      ballGpu.mesh = G.newMesh({ { "BallP", "float", 3 }, { "BallL", "float", 1 } }, v, "triangles", "static")
       ballGpu.shader = G.newShader(BALL_GLSL)
     end)
     if not ok then
@@ -3430,41 +3483,49 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     ballGpu.shader:send(name, t)
   end
   -- the ball drawn on the GPU (Bf already its frame); false when it cannot be
-  local function ballGpuPasses(G2, cx, cy, rad, d, open, rgb, bright, aOut)
+  local function ballGpuPasses(G2, cx, cy, rad, d, open, rgb, bright, aOut, o)
     local sh = ballGpu.shader
     ballSendV("bR", ballGpu.vR, Bf[1], Bf[2], Bf[3])
     ballSendV("bU", ballGpu.vU, Bf[4], Bf[5], Bf[6])
     ballSendV("bF", ballGpu.vF, Bf[7], Bf[8], Bf[9])
     ballSendV("place", ballGpu.vPlace, cx, cy, rad)
     ballSendN("hinge", -open * 1.25)
-    ballSendV("top", ballGpu.vTop, rgb[1], rgb[2], rgb[3])
+    local kind = o.kind or 0
+    if kind == 2 then ballSendV("top", ballGpu.vTop, 0.13, 0.13, 0.16)
+    else ballSendV("top", ballGpu.vTop, rgb[1], rgb[2], rgb[3]) end
+    ballSendN("kind", kind)
     ballSendN("dyna", d)
     ballSendN("bright", bright)
     ballSendN("alphaOut", aOut)
-    -- (a grid line max(1 px, 1.8% of the radius) wide, against a row's height on screen)
-    ballSendN("lineW", max(1, rad * 0.018) / 2 / (rad * pi / BALL_NL))
+    ballSendN("aa", max(0.002, 0.9 / rad))
+    ballSendN("clock", ((o.now or 0) * 0.8) % (2 * pi))
+    local lc, la = o.buttonRGB or ballGpu.LAMP, o.button or 0
+    local vl = ballGpu.vLamp
+    if not ballGpu.sent.lamp or vl[1] ~= lc[1] or vl[2] ~= lc[2] or vl[3] ~= lc[3] or vl[4] ~= la then
+      vl[1], vl[2], vl[3], vl[4] = lc[1], lc[2], lc[3], la
+      ballGpu.sent.lamp = true
+      sh:send("lamp", vl)
+    end
     G2.setColor(1, 1, 1, 1)
     G2.setShader(sh)
-    ballSendN("pass", 0)
-    G2.draw(ballGpu.mesh)
-    ballSendN("pass", 1)
-    G2.draw(ballGpu.mesh)
-    if d > 0.05 then
-      G2.setBlendMode("add")
-      ballSendN("pass", 2)
+    -- (the inside only while it is open: a shut ball is one draw)
+    if open > 0.001 then
+      ballSendN("nearSide", 0)
       G2.draw(ballGpu.mesh)
-      G2.setBlendMode("alpha")
     end
+    ballSendN("nearSide", 1)
+    G2.draw(ballGpu.mesh)
     G2.setShader()
   end
-  local function ballGpuDraw(G2, cx, cy, rad, d, open, rgb, bright, aOut)
+  ballGpu.LAMP = { 1, 0.85, 0.2 }
+  local function ballGpuDraw(G2, cx, cy, rad, d, open, rgb, bright, aOut, o)
     if not ballGpuReady() then return false end
-    local ok = pcall(ballGpuPasses, G2, cx, cy, rad, d, open, rgb, bright, aOut)
+    local ok, err = pcall(ballGpuPasses, G2, cx, cy, rad, d, open, rgb, bright, aOut, o)
     if not ok then
       G2.setShader()
       G2.setBlendMode("alpha")
       ballGpu.failed = true
-      if mod and mod.log then mod.log:warn("the catch's ball shader failed; drawn in Lua") end
+      if mod and mod.log then mod.log:warn("the catch's ball shader failed; drawn in Lua: %s", tostring(err)) end
     end
     return ok
   end
@@ -3479,11 +3540,11 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     local aOut = o.alpha or 1
     if d > 0 then
       G2.setBlendMode("add")
-      glowAt(G2, cx, cy, rad * 2.1, 1, 0.25, 0.65, 0.45 * d * aOut + 0.35 * (o.bright or 0))
+      glowAt(G2, cx, cy, rad * 1.75, 1, 0.22, 0.6, 0.4 * d * aOut + 0.35 * (o.bright or 0))
       G2.setBlendMode("alpha")
     end
     -- (on the GPU; the Lua mesh where it cannot be)
-    local gpu = ballGpuDraw(G2, cx, cy, rad, d, open, rgb, o.bright or 0, aOut)
+    local gpu = ballGpuDraw(G2, cx, cy, rad, d, open, rgb, o.bright or 0, aOut, o)
     if not gpu and ballReady() then
       local n = 0
       -- two passes: the faces turned away first (the inside when open), then the near ones
@@ -3552,6 +3613,19 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       glowAt(G2, cx + mx * rad, cy - my * rad, rad * 1.25, 1, 0.3, 0.7, 0.75 * inner * aOut * pulse)
       glowAt(G2, cx + mx * rad, cy - my * rad, rad * 0.55, 1, 0.85, 0.95, 0.9 * inner * aOut * pulse)
       G2.setBlendMode("alpha")
+    end
+    if gpu then
+      -- (the button's light spilling off it)
+      local bg = o.button or 0
+      local kx, ky, kz = ballPoint(Bf, 0, 0, 1.0, false, 0)
+      if bg > 0 and kz > 0.05 then
+        local c = o.buttonRGB or ballGpu.LAMP
+        G2.setBlendMode("add")
+        glowAt(G2, cx + kx * rad, cy - ky * rad, rad * 0.75, c[1], c[2], c[3], 0.42 * bg)
+        G2.setBlendMode("alpha")
+      end
+      G2.setColor(1, 1, 1, 1)
+      return
     end
     -- the energy's grid: lines of light along the cells' edges, on the near side (the GPU's pass 2)
     if d > 0.05 then

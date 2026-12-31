@@ -134,6 +134,10 @@ return function(mod)
   local makePad = loadSibling(mod, "src/pad.lua")
   local makeBattlerHud = loadSibling(mod, "src/battler_hud.lua")
   local makeRaidLog = loadSibling(mod, "src/raid_log.lua")
+  -- (the raid's screens in the den screen's look, an upright screen's touch pad, its buttons' glass)
+  local makeRaidLook = loadSibling(mod, "src/raid_look.lua")
+  local makeRaidPad = loadSibling(mod, "src/raid_pad.lua")
+  local PadGlass = loadSibling(mod, "src/pad_glass.lua")
   local makeBattle = loadSibling(mod, "src/battle.lua")
   local Sim = loadSibling(mod, "src/raid_sim.lua")
   local makeRewards = loadSibling(mod, "src/rewards.lua")
@@ -515,7 +519,7 @@ return function(mod)
     return true
   end
 
-  Raid = makeRaid(mod, { T = T, cjk = cjk, Ride = UltraRide, Ultra = UltraData, UltraUI = UltraUI,
+  Raid = makeRaid(mod, { makeLook = makeRaidLook, makeTouchPad = makeRaidPad, padGlass = PadGlass, T = T, cjk = cjk, Ride = UltraRide, Ultra = UltraData, UltraUI = UltraUI,
     UltraWorld = UltraWorld, ultraBattle = startUltraBattle,
     makeUltraScreen = makeUltraScreen, makeDenLobby = makeDenLobby, N = N, Bosses = Bosses, Sprites = Sprites, Scene = Scene, Pad = Pad, HD = HD, Phases = Phases,
     BattlerHud = BattlerHud, makeRaidLog = makeRaidLog, Battle = Battle, Sim = type(Sim) == "table" and Sim or nil, Gmax = Gmax, TeamMoves = TeamMoves,

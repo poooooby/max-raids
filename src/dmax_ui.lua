@@ -979,7 +979,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
         if du >= 1 then ballY = ground end
       end
       ballOpen = smooth(ou)
-      ballBright = 0.5 * ou
+      ballBright = 0.12 * ou
       if gu > 0 then ballA = 1 - gu / 0.45 end
     end
     -- (the giant's shadow under all of it)
@@ -999,6 +999,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
         local o = sc.o
         o.dyna, o.open, o.rgb, o.now, o.bright, o.alpha = ballD, ballOpen, sc.ball, t, ballBright, ballA
         o.lean, o.phi, o.spin, o.button = 0, 0, 0, ballD
+        o.inner = t >= SM.OPEN and 1 or 0
         pcall(Fx.drawBall, G, wx, wy, wr, o)
       else
         G.setColor(lerp(sc.ball[1], 1, ballD), lerp(sc.ball[2], 0.35, ballD), lerp(sc.ball[3], 0.75, ballD), ballA)
@@ -1021,8 +1022,10 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
       -- (the light out of it as it opens)
       if ballOpen > 0.05 and t >= SM.OPEN then
         G.setBlendMode("add")
-        G.setColor(1, 0.6, 0.85, 0.6 * ballOpen * ballA)
-        G.circle("fill", wx, wy - wr * 0.6, wr * (1 + ballOpen), 28)
+        local light = Fx and Fx.glow
+        if light then
+          light(G, wx, wy - wr * 0.4, wr * (2 + 2.4 * ballOpen), 1, 0.45, 0.75, 0.9 * ballOpen * ballA)
+        end
         G.setBlendMode("alpha")
       end
       G.pop()

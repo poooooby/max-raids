@@ -184,6 +184,15 @@ return {
   ["Battle Log"] = "Battle Log",
   ["Scroll / turn"] = "Scroll / turn",
   ["Close"] = "Close",
+  -- src/raid_look.lua
+  ["Rewards"] = "Rewards",
+  ["BRN"] = "BRN",
+  ["PAR"] = "PAR",
+  ["PSN"] = "PSN",
+  ["TOX"] = "TOX",
+  ["SLP"] = "SLP",
+  ["FRZ"] = "FRZ",
+  ["CNF"] = "CNF",
   -- src/raid_sim.lua
   ["your team"] = "your team",
   ["Your team"] = "Your team",

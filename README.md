@@ -72,6 +72,10 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
 - ⭐ **Star levels from 1★ to 5★** that rise with your Gym Badges, as in Sword and Shield.
 - 🌌 **Sword and Shield's raid battle in 3D:** the battlefield, Max and G-Max Moves with their
   effects, barriers, and a camera that follows the fight.
+- 📱 **At home on a phone:** held upright, the raid gets big touch buttons across the bottom of the
+  screen, with the battle above them.
+- 🏷️ **Status tags:** BRN, PAR, SLP and the others sit on the health bars, so you can see who is
+  burned or asleep at a glance.
 - 📜 **Battle log:** a small button at the top right of a raid opens a turn-by-turn record of every
   move, hit, status and effect, with the HP each one took. The turn waits while you read.
 - 🌦️ **Weather and terrain in the den:** Max Moves and moves like Rain Dance bring rain, harsh
@@ -187,8 +191,8 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
 - **Max Move power:** from Pokémon Showdown's data (MIT).
 - **Solgaleo and Lunala's 3D models:** "Solgaleo" and "Lunala- Minecraft Bedrock model" by
   [Galanodel](https://sketchfab.com/Galanodel) (CC BY 4.0).
-- **Ultra Space's font:** [Rubik](https://github.com/googlefonts/rubik) by The Rubik Project Authors
-  (SIL Open Font License 1.1).
+- **Fonts:** [Rubik](https://github.com/googlefonts/rubik) by The Rubik Project Authors and Goldman
+  by The Goldman Project Authors (both SIL Open Font License 1.1).
 - **Kanto Gear's look for the battle menu:** Kanto Gear's UI kit by AverageConsumer and poooooby
   (MIT).
 - **The Ultra Beast worlds' backdrops:** made for Galar Rising.

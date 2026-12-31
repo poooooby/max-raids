@@ -641,4 +641,13 @@ return {
   ["Battle Log"] = "Registro de combate",
   ["Scroll / turn"] = "Mover / turno",
   ["Close"] = "Cerrar",
+  -- the raid's screens (src/raid_look.lua): the card, the status tags
+  ["Rewards"] = "Recompensas",
+  ["BRN"] = "QUE",
+  ["PAR"] = "PAR",
+  ["PSN"] = "ENV",
+  ["TOX"] = "TÓX",
+  ["SLP"] = "DOR",
+  ["FRZ"] = "CON",
+  ["CNF"] = "CNF",
 }

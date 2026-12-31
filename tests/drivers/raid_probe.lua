@@ -337,7 +337,7 @@ local function body(game, log)
       tostring(S2 and S2.state and S2.state.on), tostring(GP and GP.rect and GP.rect.on)))
   end
   if check(w and w.w, "the pad's Run is placed") then
-    local x, y = w.x + w.w / 2, w.y + w.h / 2
+    local x, y = w.x + w.w / 2, w.y + w.h / 2 + (R.current().uiBand or 0)   -- (an upright screen: Rd.uiBox)
     if os.getenv("PROBE_TOUCH") == "1" then
       love.touchpressed("probe", x, y, 0, 0, 1); U.wait(2); love.touchreleased("probe", x, y, 0, 0, 1); U.wait(4)
     else

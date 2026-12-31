@@ -641,4 +641,13 @@ return {
   ["Battle Log"] = "バトルログ",
   ["Scroll / turn"] = "スクロール / ターン",
   ["Close"] = "とじる",
+  -- the raid's screens (src/raid_look.lua): the card, the status tags
+  ["Rewards"] = "ごほうび",
+  ["BRN"] = "やけど",
+  ["PAR"] = "まひ",
+  ["PSN"] = "どく",
+  ["TOX"] = "もうどく",
+  ["SLP"] = "ねむり",
+  ["FRZ"] = "こおり",
+  ["CNF"] = "こんらん",
 }
