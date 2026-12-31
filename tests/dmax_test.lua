@@ -43,6 +43,15 @@ check(byKey.MAX_GUARD.effect == 111 and byKey.MAX_GUARD.priority == 4, "Max Guar
 check(byKey.WILDFIRE.type == "FIRE" and byKey.STEELSURGE.type == "STEEL", "the G-Max Moves take their types")
 for _, id in ipairs(D.GMAX_ORDER) do check(Gmax.MOVES[id] ~= nil, id .. " is one of data/raid_gmax.lua's") end
 
+-- ------- once a battle: by place and by Pokemon
+do
+  local used, a, b, c = {}, {}, {}, {}
+  R.spend(used, 1, a)
+  check(R.spent(used, 1, c), "a switch in the same place gives no other")
+  check(R.spent(used, 2, a), "nor the same Pokemon in another place")
+  check(not R.spent(used, 2, b), "the one beside it has its own")
+end
+
 -- ------- which battles
 local function facts(t)
   return { wild = t.wild, classes = t.classes or {}, flags = t.flags or {}, kinds = t.kinds or {} }

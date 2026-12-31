@@ -122,6 +122,9 @@ return function(mod, H)
   if H.dex then H.dex.dynamax = Dx end
 
   function H.dynamaxOnly(Battle, allowed)
+    local ok, d = pcall(mod.find, mod, "national_dex_gen3")
+    local g = ok and type(d) == "table" and type(d.exports) == "table" and d.exports.gimmicks
+    if type(g) == "table" and (tonumber(g.version) or 0) >= 3 then return false end
     local hub = Battle.__ndxPower
     local opts = hub and hub.on and hub.on.G and hub.on.G.opts
     local orig = type(opts) == "table" and opts.allowed

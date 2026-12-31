@@ -87,6 +87,8 @@ local function body(game, log)
       elseif i % 8 == 0 and B.mode == "message" and not L.scene then B:press("a") end
       U.wait(1)
     end
+    log(("  no command: mode %s, message %s, scene %s, hp %s"):format(tostring(B.mode), tostring(B.message), tostring(L.scene ~= nil),
+      table.concat((function() local o = {} for _, m in ipairs(B.allies or {}) do o[#o + 1] = tostring(m.hp) end return o end)(), " ")))
     return nil
   end
   local function said(what)
@@ -191,7 +193,7 @@ local function body(game, log)
     Dens.setAwake(true)
     local max0 = rec.maxHp
     -- the battle ended while a giant stands: the save's own HP
-    begin({ { 242, 40 } })
+    begin({ { 242, tonumber(os.getenv("PROBE_END_LEVEL")) or 40 } })
     if toChoose() and moves() then
       check(X.offered(B), "a new battle offers it again")
       X.toggle(B)
@@ -200,7 +202,10 @@ local function body(game, log)
       toChoose(function() if X.on[rec] then grew = true; if L.scene then B:press("a") end end end)
       check(grew, "it grows again")
       finish()
-      check(rec.maxHp == max0 and rec.hp <= max0 and X.on[rec] == nil, "ended while a giant: its own HP " .. rec.hp .. "/" .. rec.maxHp)
+      -- (a win gives stat points and Exp.: the max its own numbers make, not only the one before)
+      local own = data:stat(rec, 1)
+      check(rec.maxHp == own and rec.hp <= own and X.on[rec] == nil,
+        ("ended while a giant: its own HP %d/%d (%d before, %d by its stats)"):format(rec.hp, rec.maxHp, max0, own))
     end
     finish()
   end
@@ -249,6 +254,10 @@ local function body(game, log)
     begin({ { 242, 100 }, { 131, 100 } })
     if check(toChoose() ~= nil and B.format == 1, "a double battle") then
       local first, second = B.allies[1], B.allies[2]
+      -- (HP enough to stand through the foes' turn; their own back after)
+      local own = {}
+      for i = 1, 2 do own[i] = p.party[i].maxHp end
+      for _, m in ipairs({ first, second }) do m.maxHp, m.hp = 999, 999 end
       moves()
       check(X.toggle(B), "the first is offered it")
       U.wait(6)
@@ -260,14 +269,32 @@ local function body(game, log)
       B:press("a")
       U.wait(20)
       check(B.hero == second and moves(), "the second's command")
-      check(not X.offered(B), "one a side: the second is not")
+      check(X.toggle(B) and X.picked(B), "the second is offered its own")
+      check(X.toggle(B) and not X.picked(B) and X.toggle(B), "put back and picked again")
+      local api = game.mods.exports.max_raids.dynamaxButton
+      check(api.api == 2 and api.shown() and api.can(B, second) and api.picked(second) and api.picked() and not api.active(second),
+        "the shared calls say so")
+      check(not api.can(B, B.foes and B.foes[1]) and not api.can(nil, nil), "not for a foe, nor for nothing")
+      check(api.pick(B, second, false) and not api.picked(second) and api.pick(B, second, true) and api.picked(second), "pick: off and on")
+      api.host(function() return true end)
+      check(not L.offered(B) and X.offered(B), "another mod's button has it: ours stands down")
+      api.host(nil)
+      check(L.offered(B), "and comes back")
       use(1)
       U.wait(5)
       if B.mode == "target" then B:press("a") end
-      local b = toChoose()
-      check(X.on[first] ~= nil and X.on[second] == nil, "the first stands giant")
-      check(L.scenes - before == 2, "the foe's last grows too: " .. tostring(L.scenes - before))
-      if b then U.wait(30) shot("t02_double") end
+      local b = toChoose(nil, 20000)
+      check(X.on[first] ~= nil and X.on[second] ~= nil, "both stand giant")
+      check(L.scenes - before == 3, "the foe's last grows too: " .. tostring(L.scenes - before))
+      if check(b ~= nil, "a command after both have moved") then
+        U.wait(30)
+        shot("t02_double")
+        if moves() then shot("t03_moves") B:press("b") U.wait(20) end
+        X.shrink(first, true)
+        X.shrink(second, true)
+        check(not X.can(B, first) and not X.can(B, second), "once each: neither again")
+      end
+      for i = 1, 2 do p.party[i].maxHp, p.party[i].hp = own[i], own[i] end
     end
     finish()
     twins = false

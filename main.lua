@@ -636,6 +636,19 @@ return function(mod)
   local BattleWeather = nil  -- (src/battle_weather.lua: the weather and terrain over the game's own battles)
   local dmaxForced = nil  -- (drivers: _test.dmaxMode("league" | "trainers" | "all" | "off"))
   local BAND = { id = "DYNAMAX_BAND", name = "DYNAMAX BAND", index = 959 }
+  -- WoobleDex's exports.gimmicks from version 3 on, which counts and offers Dynamax beside its own
+  -- (Mega Evolution, Z-Moves, Ultra Burst, Tera); nil with an older one. Asked every frame: kept
+  local dexGimmicks, gimmicksReady = nil, false
+  mod.events:on("game.ready", function() gimmicksReady = true end)
+  local function gimmicksOf()
+    if dexGimmicks == nil then
+      local ok, d = pcall(mod.find, mod, "national_dex_gen3")
+      local g = ok and type(d) == "table" and type(d.exports) == "table" and d.exports.gimmicks
+      if type(g) == "table" and (tonumber(g.version) or 0) >= 3 then dexGimmicks = g
+      elseif gimmicksReady then dexGimmicks = false end
+    end
+    return dexGimmicks or nil
+  end
   if DmaxData and makeDmaxRules and makeDmax and makeDmaxUi and Battle and not Host then
     local function dexExports()
       local ok, d = pcall(mod.find, mod, "national_dex_gen3")
@@ -658,6 +671,7 @@ return function(mod)
       end)
       if not okB then mod.log:warn("dynamax: the Dynamax Band not registered (%s)", tostring(errB)) end
       local okU, ui = pcall(makeDmaxUi, mod, { dmax = Dmax, bosses = Bosses, sprites = Sprites, T = T,
+        dexDrives = function() return gimmicksOf() ~= nil end,
         bigCry = function(species) return Raid and Raid.bigCry and Raid.bigCry(species) end,
         fx = function() return Raid and Raid.Fx end })
       if okU and type(ui) == "table" then
@@ -1163,12 +1177,24 @@ return function(mod)
   mod.exports.dens = Dens
   mod.exports.achievements = Achievements
   -- the DYNAMAX button for another mod to draw in its own look (WoobleDex's battle gimmick card):
-  -- whether it shows and is picked, a press (as R), and host(fn): fn() -> true while it draws it
+  -- whether it shows and is picked, a press (as R), and host(fn): fn() -> true while it draws it.
+  -- Since api 2 also, for a battle st and a battler b of the engine's own: can(st, b) may Dynamax now,
+  -- whatever else is picked for it; picked(b); pick(st, b, on) -> done; active(b) Dynamaxed now
   if DmaxUi then
     mod.exports.dynamaxButton = {
-      api = 1,
+      api = 2,
       shown = function() return DmaxUi.buttonShown() == true end,
-      picked = function() return DmaxUi.dynamaxPicked() == true end,
+      picked = function(b) return DmaxUi.dynamaxPicked(b) == true end,
+      can = function(st, b)
+        if type(st) ~= "table" or type(b) ~= "table" then return false end
+        local ok, yes = pcall(Dmax.can, st, b)
+        return ok and yes == true
+      end,
+      pick = function(st, b, on)
+        local ok, done = pcall(DmaxUi.pickDynamax, st, b, on)
+        return ok and done == true
+      end,
+      active = function(b) return type(b) == "table" and b.__mrDmax ~= nil end,
       toggle = function() return DmaxUi.toggleDynamax() == true end,
       host = function(fn) DmaxUi.cardHost = type(fn) == "function" and fn or nil end,
     }
@@ -1180,6 +1206,27 @@ return function(mod)
       local rec = battler.__mrDmax
       return ok and on == true, type(rec) == "table" and rec.gmax and true or false
     end
+  elseif Gen4Dmax then
+    -- the DS games' the same; b is the battle's own Pokemon
+    local X = Gen4Dmax
+    local function now()
+      local g = Host.game()
+      return type(g) == "table" and g.battle or nil
+    end
+    local function asked(fn, ...)
+      local ok, yes = pcall(fn, ...)
+      return ok and yes == true
+    end
+    mod.exports.dynamaxButton = {
+      api = 2,
+      shown = function() local b = now() return b ~= nil and asked(X.offered, b) end,
+      picked = function(mon) local b = now() return b ~= nil and asked(X.picked, b, mon) end,
+      toggle = function() local b = now() return b ~= nil and asked(X.toggle, b) end,
+      can = function(b, mon) return asked(X.can, b, mon) end,
+      pick = function(b, mon, on) return asked(X.pick, b, mon, on) end,
+      active = function(mon) return mon ~= nil and X.on[mon] ~= nil end,
+      host = function(fn) X.look.host = type(fn) == "function" and fn or nil end,
+    }
   end
   -- the raid API for other mods (docs/RAID_API.md): connect(mod) -> a handle for its bosses, dens
   -- and raids

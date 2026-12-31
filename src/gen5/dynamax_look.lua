@@ -111,9 +111,12 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     return over
   end
   -- how much larger than its own picture it stands, at y with the battle's own scale
+  -- (in a double or triple battle the view stands close behind the one choosing: its head is held lower,
+  -- so the foes and their HP boxes stay in sight)
+  L.TOP_MULTI = 46
   local function heightOf(v, y, scale, grown)
     local tall = v.body + (v.tall - v.body) * grown
-    if y > 60 then tall = min(tall, max(v.body * (v.front and 1 or v.art and 0.7 or 1.1), (y - (v.front and L.TOP or L.TOP_OWN)) / scale)) end
+    if y > 60 then tall = min(tall, max(v.body * (v.front and 1 or v.art and 0.7 or 1.1), (y - (v.front and L.TOP or v.multi and L.TOP_MULTI or L.TOP_OWN)) / scale)) end
     return tall
   end
   local function drawGiant(orig, art, v, mon, x, y, scale, ...)
@@ -254,7 +257,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         L.said = nil
         return
       end
-      if Input:wasPressed("r") and X.offered(self) then X.toggle(self) end
+      if Input:wasPressed("r") and L.offered(self) then X.toggle(self) end
       return orig(self, dt)
     end end)
     patch(Battle, "press", function(orig) return function(self, key, ...)

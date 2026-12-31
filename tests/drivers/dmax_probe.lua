@@ -218,7 +218,7 @@ local function body(game, log)
     check(rec and rec.gmax ~= nil, "foe: Gigantamaxed (" .. tostring(rec and rec.gmax) .. ")")
     check(st.enemy.mon.maxHp == math.floor(baseMax * 2.0), ("foe: max HP x2.0 at Level 10: %d -> %d"):format(baseMax,
       st.enemy.mon.maxHp))
-    check(S.foeUsed and not S.used, "foe: once for her side; the player's still to use")
+    check(S.foeUsed and next(S.used) == nil, "foe: once for her side; the player's still to use")
     check(Dm.can(st, st.player), "foe: Charizard may still Dynamax")
     local maxUsed = false
     for _, s in ipairs(said) do if s:find("MAX", 1, true) and s:find("used", 1, true) then maxUsed = true end end
@@ -382,7 +382,7 @@ local function body(game, log)
       local core = wvx and wvx._core and wvx._core()
       if core and core.hudHeld ~= nil then check(core.hudHeld == 0, "recall: WoobleView's HUD let go") end
     end
-    check(st.__mr.used and not Dm.can(st, cur), "recall: once a battle - Gardevoir may not")
+    check(st.__mr.used[0] and not Dm.can(st, cur), "recall: once a battle - Gardevoir may not")
     local d = st.enemySide and st.enemySide.__ndx
     log("  recall: G-Max Wildfire's field " .. tostring(d and d.mrField and d.mrField.turns))
     check(d and d.mrField ~= nil, "recall: G-Max Wildfire's flames stay on her side")
@@ -847,7 +847,7 @@ local function body(game, log)
   check(heard("protected itself") or heard("withdrew"), "Max Guard keeps her Tackle off (or she switched)")
   check(st.player.__mrDmax == nil, "over after three turns")
   check(st.player.mon.maxHp == baseMax, "max HP its own again: " .. tostring(st.player.mon.maxHp))
-  check(st.__mr.used, "used for the battle")
+  check(st.__mr.used[0], "used for the battle")
   check(not Dm.can(st, st.player), "not again this battle")
   U.wait(30)
   shot("d04_after")
@@ -894,19 +894,25 @@ local function body(game, log)
     U.tap(game, "a")
     U.wait(20)
     if Ui._mode == "target" then U.tap(game, "a") U.wait(20) end
-    -- battler 2: no Dynamax for it this turn
+    -- battler 2: a Dynamax of its own in the same turn
     waitFor(function() return Ui._mode == "menu" and (Ui._active or 0) == 2 end, 300)
     local b2 = E_battler and E_battler(st, 2) or require("src.core.game3.battle.state").battler(st, 2)
-    check(not Dm.can(st, b2), "doubles: the second may not while the first has")
+    check(Dm.can(st, b2) == true, "doubles: the second may as well")
     for _ = 1, 5 do
       if Ui._mode == "moves" then break end
       U.tap(game, "a")
       waitFor(function() return Ui._mode == "moves" end, 40)
     end
     check(Ui._mode == "moves", "doubles: the second's move menu")
+    local api = game.mods.exports["max_raids"].dynamaxButton
     U.tap(game, "r")
     U.wait(6)
-    check(Dm.sel[2] == nil, "doubles: R does nothing for the second")
+    check(Dm.sel[2] == true and Dm.sel[0] == true, "doubles: R picks the second's, the first's kept")
+    check(api.api == 2 and api.can(st, b2) and api.picked(b2) and api.picked() and not api.active(b2), "doubles: the shared calls say so")
+    check(api.pick(st, b2, false) and Dm.sel[2] == nil and Dm.sel[0] == true, "doubles: pick(false) puts back the second's only")
+    check(api.pick(st, b2, true) and Dm.sel[2] == true, "doubles: pick(true) picks it again")
+    local dexG = game.mods.exports["national_dex_gen3"] and game.mods.exports["national_dex_gen3"].gimmicks
+    log("  WoobleDex's gimmicks: version " .. tostring(dexG and dexG.version))
     U.tap(game, "a")
     U.wait(20)
     if Ui._mode == "target" then U.tap(game, "a") U.wait(20) end
@@ -921,9 +927,20 @@ local function body(game, log)
     else
       check(false, "doubles: the Dynamax scene played")
     end
+    if waitFor(function() return UI.sceneOn() and (UI.sceneT() or 0) > 0.6 end, 900) then
+      shot("d06_second_scene")
+      U.tap(game, "b")
+      waitFor(function() return not UI.sceneOn() end, 300)
+    else
+      check(false, "doubles: the second's scene played after the first's")
+    end
     toCommand()
     local b0 = require("src.core.game3.battle.state").battler(st, 0)
     check(b0 and b0.__mrDmax ~= nil, "doubles: the first Dynamaxed")
+    local b2n = require("src.core.game3.battle.state").battler(st, 2)
+    check(b2n and b2n.__mrDmax ~= nil, "doubles: the second Dynamaxed in the same turn")
+    check(api.active(b0) and api.active(b2n), "doubles: both active")
+    check(next(Dm.sel) == nil, "doubles: nothing left picked")
     check(b0 and b0.__mrDmax and b0.__mrDmax.gmax == nil, "doubles: without the factor, a plain Dynamax")
     check(st.weather == "SUNNY", "Max Flare: the sunlight turned harsh (" .. tostring(st.weather) .. ")")
     U.wait(30)
@@ -954,7 +971,7 @@ local function body(game, log)
       end
     end
     shot("d06_doubles")
-    check(not Dm.can(st, b2), "doubles: once a battle")
+    check(not Dm.can(st, b0) and not Dm.can(st, b2n), "doubles: once each")
     Battle.abort("run")
     waitFor(function() return not Battle.isActive() end, 600)
     U.wait(30)

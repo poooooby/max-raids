@@ -101,6 +101,9 @@ local function body(game, log)
       if i % 8 == 0 and b.phase ~= "choose" and not b.anim and not L.scene and not b.transition then b:keypressed("z") end
       U.wait(1)
     end
+    local b = game.battle
+    log(("  no command: phase %s, message %s, anim %s, scene %s, panel %s, transition %s"):format(tostring(b and b.phase), tostring(b and b.message),
+      tostring(b and b.anim and (b.anim.kind or true)), tostring(L.scene ~= nil), tostring(b and b.panel ~= nil), tostring(b and b.transition ~= nil)))
     return nil
   end
   local function said(what)
@@ -249,10 +252,14 @@ local function body(game, log)
     Dens.setAwake(true)
     seen, twins = {}, true
     local before = L.scenes or 0
-    local b = begin({ { 242, 40 }, { 131, 40 } })
+    local b = begin({ { 242, 100 }, { 131, 100 } })
     b = toChoose()
     if check(b ~= nil and b.double, "a double battle") then
       local first, second = b.allies[1], b.allies[2]
+      -- (HP enough to stand through the foes' turn; their own back after)
+      local own = {}
+      for i = 1, 2 do own[i] = p.party[i].maxHp end
+      for _, m in ipairs({ first, second }) do m.maxHp, m.hp = 999, 999 end
       moves(b)
       check(X.toggle(b), "the first is offered it")
       use(b, 1)
@@ -260,14 +267,31 @@ local function body(game, log)
       if b.menu == "target" then b:keypressed("z") end
       U.wait(20)
       check(b.ally == second and moves(b), "the second's command")
-      check(not X.offered(b), "one a side: the second is not")
+      check(X.toggle(b) and X.picked(b), "the second is offered its own")
+      check(X.toggle(b) and not X.picked(b) and X.toggle(b), "put back and picked again")
+      local api = game.mods.exports.max_raids.dynamaxButton
+      check(api.api == 2 and api.shown() and api.can(b, second) and api.picked(second) and api.picked() and not api.active(second),
+        "the shared calls say so")
+      check(not api.can(b, b.foes and b.foes[1]) and not api.can(nil, nil), "not for a foe, nor for nothing")
+      check(api.pick(b, second, false) and not api.picked(second) and api.pick(b, second, true) and api.picked(second), "pick: off and on")
+      api.host(function() return true end)
+      check(not L.offered(b) and X.offered(b), "another mod's button has it: ours stands down")
+      api.host(nil)
+      check(L.offered(b), "and comes back")
       use(b, 1)
       U.wait(5)
       if b.menu == "target" then b:keypressed("z") end
-      b = toChoose()
-      check(X.on[first] ~= nil and X.on[second] == nil, "the first stands giant")
-      check(L.scenes - before == 2, "the foe's last grows too: " .. tostring(L.scenes - before))
-      if b then U.wait(30) shot("t01_double") end
+      b = toChoose(nil, 20000)
+      check(X.on[first] ~= nil and X.on[second] ~= nil, "both stand giant")
+      check(L.scenes - before == 3, "the foe's last grows too: " .. tostring(L.scenes - before))
+      if check(b ~= nil, "a command after both have moved") then
+        U.wait(30)
+        shot("t01_double")
+        X.shrink(first, true)
+        X.shrink(second, true)
+        check(not X.can(b, first) and not X.can(b, second), "once each: neither again")
+      end
+      for i = 1, 2 do p.party[i].maxHp, p.party[i].hp = own[i], own[i] end
     end
     game.battle = nil
     twins = false

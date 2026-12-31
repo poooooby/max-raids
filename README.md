@@ -104,7 +104,8 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
   regular wild battle, set in its world (in 3D with WoobleView's Battle Scene).
 - 🔴 **Dynamax in your own battles:** the dens' awakening gives you a Dynamax Band. In Gym Leader,
   Elite Four, Champion and rival battles (or wherever the DYNAMAX option says), one of your Pokémon
-  can Dynamax once per battle for three turns. A short scene plays as it grows, always at normal
+  can Dynamax once per battle for three turns (in a double battle, each of your two can, even
+  together). A short scene plays as it grows, always at normal
   speed even when the battle is sped up: your Pokémon returns to its ball, you raise the band, and
   the giant bursts out of a giant ball. Its moves become Max Moves, with their weather, terrain
   and stat changes. A Pokémon with the Gigantamax Factor Gigantamaxes and uses its G-Max Move. A

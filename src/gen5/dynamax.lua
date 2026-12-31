@@ -86,10 +86,19 @@ return function(mod, H, deps)
     return s
   end
   local function sideOf(b, mon) return own(b, mon) and 1 or 2 end
+  -- the player's places are the field's lanes in a double or triple battle, one otherwise (a rotation
+  -- battle has one fighting at a time); the foe's side is one
+  local function placeOf(b, mon)
+    if not own(b, mon) then return "foe" end
+    return (b.format == 1 or b.format == 2) and b.lanes and b.lanes[mon] or 1
+  end
+  local function spent(b, mon)
+    return R.spent(X.state(b).used, placeOf(b, mon), own(b, mon) and mon or nil)
+  end
   -- a League trainer's last Pokemon, the turn it first uses a move
   local function aceGrows(b, mon)
     local s = X.state(b)
-    return s.foe and mon == s.ace and not own(b, mon) and not s.used[2] and not on[mon] and deps.formOk(mon.id) or false
+    return s.foe and mon == s.ace and not own(b, mon) and not spent(b, mon) and not on[mon] and deps.formOk(mon.id) or false
   end
   -- whether its moves are Max Moves this turn
   function X.going(b, mon)
@@ -134,15 +143,26 @@ return function(mod, H, deps)
     return m
   end
 
-  function X.offered(b)
-    if not b or b.mode ~= "moves" or not b.hero or not b.used then return false end
-    local s = X.state(b)
-    if not s.allowed or s.used[1] or on[b.hero] or b.tape and b.tape.playing then return false end
-    for mon in pairs(s.picked) do if mon ~= b.hero then return false end end
-    local ok, can = pcall(deps.marks.canDynamax, shape(b.hero))
+  -- whether one of the player's own on the field may grow, whatever else is picked for it
+  function X.can(b, mon)
+    if type(b) ~= "table" or type(mon) ~= "table" or not b.used or not own(b, mon) then return false end
+    if b.allyTrainer and b.lanes and b.lanes[mon] == 2 then return false end
+    if not X.state(b).allowed or on[mon] or (mon.hp or 0) <= 0 or b.tape and b.tape.playing then return false end
+    if spent(b, mon) then return false end
+    local ok, can = pcall(deps.marks.canDynamax, shape(mon))
     return not ok or can ~= false
   end
-  function X.picked(b) return X.state(b).picked[b.hero] == true end
+  function X.offered(b)
+    if not b or b.mode ~= "moves" or not b.hero or not b.used then return false end
+    return X.can(b, b.hero)
+  end
+  function X.picked(b, mon) return X.state(b).picked[mon or b.hero] == true end
+  function X.pick(b, mon, want)
+    if want and not X.can(b, mon) then return false end
+    X.state(b).picked[mon] = want and true or nil
+    made[mon] = nil
+    return true
+  end
   function X.toggle(b)
     if not X.offered(b) then return false end
     local s = X.state(b)
@@ -165,7 +185,8 @@ return function(mod, H, deps)
     local d = { base = mon.maxHp, mult = mult, left = X.turns, gmax = X.gmaxOf(b, mon), side = side }
     mon.hp, mon.maxHp = R.up(mon.hp, mon.maxHp, mult)
     d.max, d.hp = mon.maxHp, mon.hp
-    on[mon], s.used[side], s.picked[mon], made[mon] = d, true, nil, nil
+    on[mon], s.picked[mon], made[mon] = d, nil, nil
+    R.spend(s.used, placeOf(b, mon), side == 1 and mon or nil)
     local v = b.stages[mon] or {}
     for _, key in ipairs({ "encore", "encored", "disable", "disabled", "torment", "boundBy", "bind", "charge", "recharge" }) do v[key] = nil end
     if deps.look then deps.look.grown(b, mon, d) end
@@ -366,7 +387,7 @@ return function(mod, H, deps)
       for pass = 1, 2 do
         for _, action in ipairs(queue) do
           local mon = action.source
-          if mon and mon.hp > 0 and action.slot and sideOf(b, mon) == pass and not on[mon] and not s.used[pass]
+          if mon and mon.hp > 0 and action.slot and sideOf(b, mon) == pass and not on[mon] and not spent(b, mon)
             and (s.picked[mon] or aceGrows(b, mon)) then
             deps.look.begin(b, mon, function() X.grow(b, mon) end, T.game("%s is Dynamaxing!", X.nameOf(b, mon)))
           end

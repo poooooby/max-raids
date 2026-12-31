@@ -139,18 +139,34 @@ return function(mod, H, deps)
   end
 
   -- whether the DYNAMAX button is there: the move list of one of the player's own that may grow
-  function X.offered(b)
-    if not b or b.phase ~= "choose" or b.menu ~= "moves" or b.panel or not b.ally then return false end
-    local s = X.state(b)
-    if not s.allowed or s.used[1] or on[b.ally] then return false end
-    if not (b.moves[1] and b.moves[1].key) or b.ally.volatile.rolling then return false end
-    for _, cmd in ipairs(b.pendingCommands or {}) do
-      if cmd.move and cmd.move.mrMax and not on[cmd.user] then return false end
-    end
-    local ok, can = pcall(deps.marks.canDynamax, b.ally)
+  -- (a battle's Pokemon is made anew each time it comes in: known by its number in the party)
+  local function spent(b, mon)
+    local side, slot = b:position(mon)
+    if side ~= 1 then return R.spent(X.state(b).used, "foe") end
+    return R.spent(X.state(b).used, slot, "party" .. tostring(select(2, b:partyOf(mon))))
+  end
+  -- whether one of the player's own on the field may grow, whatever else is picked for it
+  function X.can(b, mon)
+    if type(b) ~= "table" or type(mon) ~= "table" or not b.position then return false end
+    local side, slot = b:position(mon)
+    if side ~= 1 or b:trainerAt(1, slot) then return false end
+    if not X.state(b).allowed or on[mon] or (mon.hp or 0) <= 0 or mon.volatile and mon.volatile.rolling then return false end
+    if spent(b, mon) then return false end
+    local ok, can = pcall(deps.marks.canDynamax, mon)
     return not ok or can ~= false
   end
-  function X.picked(b) return X.state(b).picked[b.ally] == true end
+  function X.offered(b)
+    if not b or b.phase ~= "choose" or b.menu ~= "moves" or b.panel or not b.ally then return false end
+    if not (b.moves[1] and b.moves[1].key) then return false end
+    return X.can(b, b.ally)
+  end
+  function X.picked(b, mon) return X.state(b).picked[mon or b.ally] == true end
+  function X.pick(b, mon, want)
+    if want and not X.can(b, mon) then return false end
+    X.state(b).picked[mon] = want and true or nil
+    X.sync(b)
+    return true
+  end
   function X.toggle(b)
     if not X.offered(b) then return false end
     local s = X.state(b)
@@ -165,7 +181,7 @@ return function(mod, H, deps)
 
   function X.grow(b, mon)
     local s = X.state(b)
-    local side = b:position(mon)
+    local side, slot = b:position(mon)
     local own = side == 1
     local level = D.FOE_LEVEL
     if own then
@@ -177,7 +193,7 @@ return function(mod, H, deps)
     mon.hp, mon.maxHp = R.up(mon.hp, mon.maxHp, mult)
     d.max, d.hp = mon.maxHp, mon.hp
     on[mon] = d
-    s.used[side] = true
+    if own then R.spend(s.used, slot, "party" .. tostring(select(2, b:partyOf(mon)))) else R.spend(s.used, "foe") end
     s.picked[mon] = nil
     local v = mon.volatile
     v.encore, v.disabled, v.tormented, v.bound, v.flinch = nil, nil, nil, nil, nil
@@ -453,7 +469,7 @@ return function(mod, H, deps)
       local action = orig(self, mon, ...)
       if action.kind or not action.move or mon.volatile.rolling or self:position(mon) ~= 2 then return action end
       local s = X.state(self)
-      if on[mon] or (s.foe and mon == s.ace and not s.used[2] and deps.formOk(mon.species)) then
+      if on[mon] or (s.foe and mon == s.ace and not R.spent(s.used, "foe") and deps.formOk(mon.species)) then
         local mx = X.maxOf(self, mon, action.move)
         if mx then
           action.move = mx
@@ -479,7 +495,7 @@ return function(mod, H, deps)
     patch(Battle, "_useMove", function(orig) return function(self, action)
       local user, move = action.user, action.move
       if action.mrDynamax then
-        if on[user] or X.state(self).used[self:position(user)] then return self:_advance() end
+        if on[user] or spent(self, user) then return self:_advance() end
         local name = X.nameOf(self, user)
         return deps.look.begin(self, user, function() X.grow(self, user); self:_save() end,
           T.game("%s is Dynamaxing!", name))

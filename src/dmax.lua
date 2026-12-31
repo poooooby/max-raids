@@ -227,7 +227,8 @@ return function(mod, deps)
     return { wild = st.wild and true or false, classes = classes, flags = st, kinds = kinds, spot = spot }
   end
   -- the battle's Dynamax state: whether the player's side may (allowed), whether the foe's ace does
-  -- (foe), each side's once a battle (used, foeUsed), the Dynamaxes of the battle (list)
+  -- (foe), who has had theirs (used: R.spent, by battler id and Pokemon; foeUsed: the foe's side), the
+  -- Dynamaxes of the battle (list)
   function Dm.stateOf(st)
     if type(st) ~= "table" then return nil end
     local S = st.__mr
@@ -235,7 +236,7 @@ return function(mod, deps)
     local facts = Dm.factsOf(st)
     local mode = modeOf()
     S = { allowed = R.battleAllows(mode, facts), foe = R.foeAllows and R.foeAllows(mode, facts) or false,
-      used = false, foeUsed = false, list = {}, turn = 0 }
+      used = {}, foeUsed = false, list = {}, turn = 0 }
     S.ace = S.foe and R.aceIndex and R.aceIndex(st.foeParty) or nil
     st.__mr = S
     return S
@@ -259,15 +260,13 @@ return function(mod, deps)
   function Dm.can(st, b)
     local S = Dm.stateOf(st)
     if not (S and S.allowed) then return false, "battle" end
-    if S.used then return false, "used" end
     if not b or b.side ~= "player" or b.__mrDmax then return false, "battler" end
     if E.State.isFainted(b) then return false, "fainted" end
     if st.double and E.Kinds and E.Kinds.controllerOf then
       local ok, who = pcall(E.Kinds.controllerOf, st, idOf(b))
       if ok and who and who ~= "player" then return false, "partner" end
     end
-    local id = idOf(b)
-    for other in pairs(Dm.sel) do if other ~= id then return false, "another" end end
+    if R.spent(S.used, idOf(b), b.mon) then return false, "used" end
     if b.expLockedMove or (b.expRechargeTurns or 0) > 0 or (b.expBideTurns or 0) > 0 then return false, "locked" end
     local d = dx()
     if d and d.canDynamax then
@@ -400,7 +399,7 @@ return function(mod, deps)
       gmax = gmaxIdOf(mon), id = idOf(b) }
     b.__mrDmax = rec
     S.list[#S.list + 1] = rec
-    if foe then S.foeUsed = true else S.used = true end
+    if foe then S.foeUsed = true else R.spend(S.used, rec.id, mon) end
     rec.foe = foe
     -- (Encore, Disable, Torment and a Choice item's lock end; a Dynamaxed Pokemon takes none)
     b.expEncoreMove, b.expEncoreTurns, b.expEncoreSlot = nil, nil, nil
@@ -495,7 +494,7 @@ return function(mod, deps)
       local rec = Dm.dynamax(st, ad, b)
       ad:pushEvent({ kind = "hp", side = b.side, battler = idOf(b), from = before, to = b.mon.hp, maxHp = rec.dynMax })
     end
-    for k in pairs(Dm.sel) do Dm.sel[k] = nil end
+    Dm.sel[idOf(b)] = nil
     return E.Engine.finishResolve(ad, st, out, anim, mark, prevSay, true)
   end
 
@@ -846,9 +845,14 @@ return function(mod, deps)
     local playerAction = Commands.playerAction
     Commands.playerAction = function(st, menuIndex, moveSlot, battlerId, targetId, ...)
       local act = playerAction(st, menuIndex, moveSlot, battlerId, targetId, ...)
-      if not (isOn(st) and type(act) == "table" and act.kind == "move") then return act end
+      if not (isOn(st) and type(act) == "table") then return act end
       local b = battlerOf(st, battlerId ~= nil and battlerId or "player")
       if not b then return act end
+      -- (no move after all: Dynamax picked no more)
+      if act.kind ~= "move" then
+        if b.side == "player" then Dm.sel[idOf(b)] = nil end
+        return act
+      end
       local id = idOf(b)
       local picked = Dm.sel[id] and Dm.can(st, b)
       if not (picked or b.__mrDmax) then return act end
@@ -927,14 +931,14 @@ return function(mod, deps)
     local planActions = Engine.planTurnActions
     if planActions then
       Engine.planTurnActions = function(st, ad, chosen, ...)
-        local b, bid = nil, nil
+        local grows = {}
         if isOn(st) and type(chosen) == "table" then
           for id = 0, 3 do
             local act = chosen[id]
-            if not b and type(act) == "table" and act.kind == "move" and act.dynamax then
+            if type(act) == "table" and act.kind == "move" and act.dynamax then
               local bb = State.battler(st, id)
               if bb and Dm.can(st, bb) then
-                b, bid = bb, id
+                grows[#grows + 1] = bb
                 bb.expEncoreMove, bb.expEncoreTurns, bb.expDisabledMove, bb.choicedMove = nil, nil, nil, nil
               end
             end
@@ -949,7 +953,7 @@ return function(mod, deps)
           end
         end
         local actions, x = planActions(st, ad, chosen, ...)
-        if b then insertAction(actions, b, bid) end
+        for _, g in ipairs(grows) do insertAction(actions, g, idOf(g)) end
         if fb then insertAction(actions, fb, fid) end
         return actions, x
       end

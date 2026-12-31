@@ -1104,7 +1104,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
       if not (st and st.__mr and st.__mr.allowed and input and moveMode()) then return handleInput(input, ...) end
       local b = activeBattler(st)
       local id = b and E.State.idOf(b)
-      if b and not b.__mrDmax and E.Ui._mode == "moves" and (input:wasPressed("start") or input:wasPressed("r")) then
+      if b and not b.__mrDmax and E.Ui._mode == "moves" and not U.dexDrives() and (input:wasPressed("start") or input:wasPressed("r")) then
         if U.toggleDynamax() then return true end
         return handleInput(input, ...)
       end
@@ -1822,8 +1822,9 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
   end
   -- another mod drawing the DYNAMAX button in its own look (main.lua's exports.dynamaxButton.host:
   -- WoobleDex's battle gimmick card): while its fn() says so, ours is not drawn nor tapped (R and
-  -- START stay ours)
+  -- START stay ours, but with a WoobleDex whose button takes Dynamax among its own: U.dexDrives)
   U.cardHost = nil
+  function U.dexDrives() return deps.dexDrives ~= nil and deps.dexDrives() == true and U.cardHosted() end
   function U.cardHosted()
     local f = U.cardHost
     if type(f) ~= "function" then return false end
@@ -1851,9 +1852,19 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     if E.Audio and E.Audio.playSe and E.Se then pcall(E.Audio.playSe, E.Se.SE_SELECT) end
     return true
   end
-  -- whether Dynamax is picked for the one choosing now
-  function U.dynamaxPicked()
+  -- the same for a battler named: picked, put back, whether it is (WoobleDex's button)
+  function U.pickDynamax(st, b, on)
+    if type(st) ~= "table" or type(b) ~= "table" then return false end
     engine()
+    local id = E.State.idOf(b)
+    if on and not (Dm.can(st, b)) then return false end
+    Dm.sel[id] = on and true or nil
+    return true
+  end
+  -- whether Dynamax is picked for the one choosing now, or for b
+  function U.dynamaxPicked(b0)
+    engine()
+    if type(b0) == "table" then return Dm.sel[E.State.idOf(b0)] == true end
     local st = E.Ui and E.Ui._st
     local b = st and activeBattler(st)
     return b ~= nil and Dm.sel[E.State.idOf(b)] == true

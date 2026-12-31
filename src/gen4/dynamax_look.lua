@@ -95,7 +95,7 @@ return function(mod, H, deps)
     local most = front and L.FOE_K or L.K
     local tall = v.art and (front and L.FOE_GMAX_H or L.GMAX_H) or body * most
     if L.multi(b) then tall = max(body * 1.1, tall * L.DOUBLES_K) end
-    v.tall, v.body = tall, body
+    v.tall, v.body, v.multi = tall, body, L.multi(b)
     return v
   end
   local function ease(v, want)
@@ -342,9 +342,18 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     end
     return (pick or "e"):upper()
   end
+  -- whether the button is ours to show and press: not while another mod's shows Dynamax among its own
+  -- (exports.dynamaxButton.host)
+  L.host = nil
+  function L.offered(b)
+    if not deps.X.offered(b) then return false end
+    if type(L.host) ~= "function" then return true end
+    local ok, there = pcall(L.host)
+    return not (ok and there == true)
+  end
   function L.hit(b, x, y)
     local B = L.BUTTON
-    return deps.X.offered(b) and x >= B.x - 3 and x < B.x + B.w + 1 and y >= B.y - 4 and y < B.y + B.h + 3
+    return L.offered(b) and x >= B.x - 3 and x < B.x + B.w + 1 and y >= B.y - 4 and y < B.y + B.h + 3
   end
   local icon
   function L.icon(...) return icon(...) end
@@ -358,7 +367,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   local opts = { color = INK, shadow = SHADE }
   function L.button(b, font)
     local X = deps.X
-    if not X.offered(b) then return end
+    if not L.offered(b) then return end
     local G, B = love.graphics, L.BUTTON
     local lit = X.picked(b)
     local pulse = 0.5 + 0.5 * sin(clock() * 5)
@@ -588,7 +597,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         return L.play(self, sc)
       end
       -- (R in the move list, as the button)
-      if Input:wasPressed("r") and X.offered(self) then X.toggle(self) end
+      if Input:wasPressed("r") and L.offered(self) then X.toggle(self) end
       return orig(self, dt)
     end end)
     patch(Battle, "_advance", function(orig) return function(self, ...)

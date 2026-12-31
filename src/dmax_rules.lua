@@ -99,6 +99,16 @@ return function(deps)
     return n > 0 and n or nil
   end
 
+  -- once a battle: by the place on the field (`place`: each of the player's own in a double or triple
+  -- battle, a foe's whole side) and by the Pokemon (`who`), so neither a switch nor a shift gives another
+  function R.spent(used, place, who)
+    return (place ~= nil and used[place] or who ~= nil and used[who]) and true or false
+  end
+  function R.spend(used, place, who)
+    if place ~= nil then used[place] = true end
+    if who ~= nil then used[who] = true end
+  end
+
   function R.maxKey(mv, gmaxId, Bt)
     if not mv then return nil end
     local mx = Bt.maxOf(mv, gmaxId)
