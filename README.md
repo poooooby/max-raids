@@ -1,7 +1,7 @@
 ![Galar Rising](assets/Galarrising.png)
 
 *Sword and Shield's Max Raid Battles and Ultra Sun and Moon's Ultra Wormholes in Ruby, Sapphire,
-Emerald, FireRed and LeafGreen, with a preview for HeartGold, SoulSilver, Black and White.*
+Emerald, FireRed and LeafGreen, with beta support for HeartGold, SoulSilver, Black and White.*
 
 A mod for [Gen1Recomp](https://github.com/bryanthaboi/gen1recomp). After your first Gym Badge,
 Pokémon Dens appear along the routes. Choose four of your Pokémon, battle a giant Dynamax or
@@ -137,7 +137,7 @@ Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beasts.
   overworld.
 - 🎵 **Original raid music** for dens, battles and catches.
 - 🏆 **14 achievements** when Recomp Achievements is installed.
-- 🧭 **HeartGold, SoulSilver, Black and White (preview):** dens and raids, Dynamax in Gym, League and
+- 🧭 **HeartGold, SoulSilver, Black and White (beta):** dens and raids, Dynamax in Gym, League and
   rival battles, and Ultra Wormholes, with the Pokémon those games have. Adding a WoobleDex version
   that supports these games brings all 37 Gigantamax Pokémon and the Ultra Beasts, and lets you use
   the Dynamax Candies, Max Mushrooms and Dynamax Crystals you win. Expect rough edges while
