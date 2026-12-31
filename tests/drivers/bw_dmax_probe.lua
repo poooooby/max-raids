@@ -154,6 +154,13 @@ local function body(game, log)
         grownShot = true
         U.wait(20)
         shot("d04_giant")
+      elseif grownShot and not L.flashShot and L.vis[rec] and L.vis[rec].flash and love.timer.getTime() - L.vis[rec].flash < 0.1 then
+        L.flashShot = true
+        U.wait(1)
+        local o, layer = L.over or {}, game.layer
+        log(("    flash over %s,%s %s wide; the layer %s"):format(tostring(o[1]), tostring(o[2]), tostring(o[3]), layer and layer.width / 2 or "none"))
+        check(o[3] == (layer and layer.width / 2 or 256), "the red flash covers the field's whole width")
+        shot("d05_flash")
       elseif grownShot and B.effect and B.effect.kind == "hit" and B.effect.source == rec and not hitShot and B.elapsed > 0.5 then
         hitShot = true
         shot("d05_maxmove")

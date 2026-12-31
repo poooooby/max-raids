@@ -267,6 +267,7 @@ return function(mod, deps)
       if ok and who and who ~= "player" then return false, "partner" end
     end
     if R.spent(S.used, idOf(b), b.mon) then return false, "used" end
+    if deps.changed and deps.changed(st, b) then return false, "changed" end
     if b.expLockedMove or (b.expRechargeTurns or 0) > 0 or (b.expBideTurns or 0) > 0 then return false, "locked" end
     local d = dx()
     if d and d.canDynamax then

@@ -329,6 +329,48 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   end
   function L.energyCount() return live end
 
+  -- the red flash and the energy over the field, down to `foot`, in DS pixels: the DS picture's own field,
+  -- or all of a wider one (WoobleView's Fill Screen paints a battle on the engine's larger layer) - still
+  -- being painted, or done and laid under the picture, where it is painted on after
+  local Layer
+  local seenNow, flashNow, footNow = false, 0, 144
+  local function paintOver(x, y, w)
+    local G = love.graphics
+    L.over = L.over or {}
+    L.over[1], L.over[2], L.over[3] = x, y, w
+    if seenNow and flashNow > 0 then
+      G.setColor(1, 0.12, 0.3, L.WASH * flashNow)
+      G.rectangle("fill", x, y, w, 144 - y)
+    end
+    -- (within the field: never over the words)
+    local x0, y0 = G.transformPoint(x, y)
+    local x1, y1 = G.transformPoint(x + w, footNow)
+    G.intersectScissor(x0, y0, max(0, x1 - x0), max(0, y1 - y0))
+    L.energy(min(0.05, love.timer.getDelta()), seenNow)
+  end
+  function L.overField(game, seen, flash, foot, scale)
+    if Layer == nil then
+      local ok, F = pcall(H.engine, "src.core.ds.FieldLayer")
+      Layer = ok and type(F) == "table" and type(F.bounds) == "function" and type(F.paint) == "function" and F or false
+    end
+    seenNow, flashNow, footNow = seen, flash, foot
+    local G = love.graphics
+    local x, y, w = 0, 0, 256
+    if Layer then x, y, w = Layer.bounds(2) end
+    if x == 0 and y == 0 and Layer and game and game.layer then
+      G.push("all")
+      G.setScissor()
+      G.setShader()
+      Layer.paint(game, 2, paintOver)
+      G.pop()
+      return
+    end
+    G.push("all")
+    G.scale(scale)
+    paintOver(x, y, w)
+    G.pop()
+  end
+
   -- ------- the DYNAMAX button and the HP boxes' mark
 
   -- what the player presses for R: E on the keyboard unless they bound another key
@@ -565,18 +607,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
           if v.flash then flash = max(flash, 1 - (clock() - v.flash) / L.FLASH_S) end
           if v.want == 0 and not v.t0 then vis[mon] = nil end
         end
-        G.push("all")
-        G.scale(2)
-        if seen and flash > 0 then
-          G.setColor(1, 0.12, 0.3, L.WASH * flash)
-          G.rectangle("fill", 0, 0, 256, 144)
-        end
-        -- (within the field: never over the words)
-        local x0, y0 = G.transformPoint(0, 0)
-        local x1, y1 = G.transformPoint(256, 144)
-        G.intersectScissor(x0, y0, max(0, x1 - x0), max(0, y1 - y0))
-        L.energy(min(0.05, love.timer.getDelta()), seen)
-        G.pop()
+        L.overField(b.game, seen, flash, 144, 2)
       end
       local game = b.game
       if b.phase == "choose" and b.menu == "moves" and b.ui and b.ui.bottomShown then

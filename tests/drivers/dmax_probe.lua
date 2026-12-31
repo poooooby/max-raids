@@ -593,6 +593,22 @@ local function body(game, log)
   U.tap(game, "start")
   U.wait(6)
   check(Dm.sel[0] == nil, "START: put back (START works as R)")
+  -- (FireRed / LeafGreen: L opens the Help System over the battle - no button of ours on it)
+  do
+    local okH, Help = pcall(require, "src.ui.game3.help_system")
+    if okH and (os.getenv("POKEPORT_VERSION") or ""):find("^[fl]") then
+      check(Tt.dmaxUi.buttonShown() == true, "Help: the button there before")
+      U.tap(game, "l")
+      waitFor(function() return Help.open end, 60)
+      U.wait(20)
+      check(Help.open and not Tt.dmaxUi.buttonShown(), "Help: open, the button put away")
+      shot("h01_help")
+      U.tap(game, "l")
+      waitFor(function() return not Help.open end, 60)
+      U.wait(20)
+      check(not Help.open and Tt.dmaxUi.buttonShown() == true, "Help: closed, the button back")
+    end
+  end
   -- a tap on the button picks it as R does (its middle, the game's 240 x 160 taken to the window)
   do
     local wx, wy = Tt.dmaxUi.buttonScreen()

@@ -227,25 +227,13 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       L.drawing = false
       if not ok then error(err, 0) end
       if screen == 2 or not next(vis) then return end
-      local G = love.graphics
       local seen, flash = false, 0
       for mon, v in pairs(vis) do
         if v.frame == L.frame then seen = true end
         if v.flash then flash = max(flash, 1 - (clock() - v.flash) / L.FLASH_S) end
         if v.want == 0 and not v.t0 then vis[mon] = nil end
       end
-      G.push("all")
-      if seen and flash > 0 then
-        G.setColor(1, 0.12, 0.3, L.WASH * flash)
-        G.rectangle("fill", 0, 0, 256, 144)
-      end
-      -- (within the field: never over the words)
-      local foot = (screen == 1 or b.mode == "message") and 144 or 128
-      local x0, y0 = G.transformPoint(0, 0)
-      local x1, y1 = G.transformPoint(256, foot)
-      G.intersectScissor(x0, y0, max(0, x1 - x0), max(0, y1 - y0))
-      L.energy(min(0.05, love.timer.getDelta()), seen)
-      G.pop()
+      L.overField(b.game, seen, flash, (screen == 1 or b.mode == "message") and 144 or 128, 1)
     end end)
 
     patch(Battle, "update", function(orig) return function(self, dt)

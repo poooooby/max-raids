@@ -148,7 +148,7 @@ return function(mod, H, deps)
     if type(b) ~= "table" or type(mon) ~= "table" or not b.used or not own(b, mon) then return false end
     if b.allyTrainer and b.lanes and b.lanes[mon] == 2 then return false end
     if not X.state(b).allowed or on[mon] or (mon.hp or 0) <= 0 or b.tape and b.tape.playing then return false end
-    if spent(b, mon) then return false end
+    if spent(b, mon) or deps.changed and deps.changed(b, mon) then return false end
     local ok, can = pcall(deps.marks.canDynamax, shape(mon))
     return not ok or can ~= false
   end

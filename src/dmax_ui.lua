@@ -1877,9 +1877,20 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     return true
   end
 
+  -- FireRed / LeafGreen's Help System, open over the battle
+  local HelpSys = nil
+  function U.helpOpen()
+    if HelpSys == nil then
+      local ok, h = pcall(require, "src.ui.game3.help_system")
+      HelpSys = ok and type(h) == "table" and h or false
+    end
+    return HelpSys and HelpSys.open and true or false
+  end
+
   -- whether the DYNAMAX button shows now: a battle that allows it, the move menu, the one choosing
   -- not yet Dynamaxed and able (or already picked)
   function U.buttonShown()
+    if U.helpOpen() then return false end
     local Ui = E.Ui
     local st = Ui and Ui._st
     if not (st and st.__mr and st.__mr.allowed and Ui._mode == "moves") then return false end
@@ -2266,6 +2277,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
 
   -- whether the button shows for the one choosing (and whether it is picked): nil when it does not
   local function buttonOn(st)
+    if U.helpOpen() then return nil end
     if not (st and E.Ui and E.Ui._mode == "moves") then return nil end
     local b = activeBattler(st)
     if not b or b.__mrDmax then return nil end
@@ -2403,7 +2415,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     end
     if not ev.insideGame then return false end
     -- (Kanto Gear's battle view has the move menu: a tap there is the Gear's)
-    if U.gearHosted() or U.cardHosted() then return false end
+    if U.gearHosted() or U.cardHosted() or U.helpOpen() then return false end
     engine()
     local Ui = E.Ui
     local st = Ui and Ui._st

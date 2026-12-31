@@ -649,6 +649,14 @@ return function(mod)
     end
     return dexGimmicks or nil
   end
+  -- whether a Pokemon has Mega Evolved, Ultra Burst or Terastallized: those last the whole battle, so it
+  -- can't Dynamax after. A Primal one, changed by its item as it came in, can
+  local function dexChanged(st, b)
+    local g = gimmicksOf()
+    if not (g and type(g.changed) == "function") then return false end
+    local ok, kind = pcall(g.changed, st, b)
+    return ok and kind ~= nil and kind ~= false and kind ~= "primal"
+  end
   if DmaxData and makeDmaxRules and makeDmax and makeDmaxUi and Battle and not Host then
     local function dexExports()
       local ok, d = pcall(mod.find, mod, "national_dex_gen3")
@@ -657,6 +665,7 @@ return function(mod)
     local okD, dm = pcall(function()
       local rules = makeDmaxRules({ data = DmaxData })
       return makeDmax(mod, { data = DmaxData, rules = rules, battle = Battle, gmax = Gmax, T = T, dex = dexExports,
+        changed = dexChanged,
         mode = function() return dmaxForced or mod.options:get("dynamax") or "league" end, bandIndex = BAND.index,
         bosses = Bosses, spot = function() return Dens ~= nil and Dens.liveHere ~= nil and Dens.liveHere() end })
     end)
@@ -782,7 +791,7 @@ return function(mod)
       local ui = makeDmaxUi(mod, { dmax = {}, bosses = Bosses, sprites = Sprites, T = T,
         fx = function() return Raid and Raid.Fx end })
       local shared = { data = DmaxData, rules = makeDmaxRules({ data = DmaxData }), battle = Battle, gmax = Gmax, T = T,
-        ui = ui, bosses = Bosses, sprites = Sprites, marks = Host.dynamax,
+        ui = ui, bosses = Bosses, sprites = Sprites, marks = Host.dynamax, changed = dexChanged,
         bigCry = function(species) return Raid and Raid.bigCry and Raid.bigCry(species) end,
         mode = function() return dmaxForced or mod.options:get("dynamax") or "league" end,
         spot = function() return Dens ~= nil and Dens.liveHere ~= nil and Dens.liveHere() end,

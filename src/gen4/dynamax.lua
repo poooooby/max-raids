@@ -151,7 +151,7 @@ return function(mod, H, deps)
     local side, slot = b:position(mon)
     if side ~= 1 or b:trainerAt(1, slot) then return false end
     if not X.state(b).allowed or on[mon] or (mon.hp or 0) <= 0 or mon.volatile and mon.volatile.rolling then return false end
-    if spent(b, mon) then return false end
+    if spent(b, mon) or deps.changed and deps.changed(b, mon) then return false end
     local ok, can = pcall(deps.marks.canDynamax, mon)
     return not ok or can ~= false
   end
