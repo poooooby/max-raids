@@ -76,6 +76,15 @@ return function(mod, deps)
     return cam.CX + vx * cam.F / d, cam.CY - vy * cam.F / d, d
   end
   Sc.project = project
+  -- the ground's cracks, the energy, the rocks (src/den_look.lua); nil: plainer shapes stand in
+  local Look = nil
+  if deps.DenLook then
+    local ok, l = pcall(deps.DenLook, { project = project, cam = cam, PAD = Sc.PAD, warn = function(what, why)
+      if mod.log then mod.log:warn("Galar Rising: the den's %s could not be drawn (%s); a plainer one stands in", what, why) end
+    end })
+    if ok then Look = l end
+  end
+  Sc.look = Look
   -- a direction in the world (metres) turned into the camera's: x right, y up, z toward the eye
   function Sc.viewDir(dx, dy, dz)
     local m = cam.m
@@ -631,8 +640,8 @@ return function(mod, deps)
 
   -- the textures, drawn once (Sc.warm draws them ahead, a step a frame)
   local tex = { dirt = nil, crag = nil }
-  local function dirtTex() tex.dirt = tex.dirt or dirt(); return tex.dirt end
-  local function cragImg() tex.crag = tex.crag or cragTex(); return tex.crag end
+  local function dirtTex() tex.dirt = tex.dirt or (Look and Look.dust()) or dirt(); return tex.dirt end
+  local function cragImg() tex.crag = tex.crag or (Look and Look.crag()) or cragTex(); return tex.crag end
 
   -- (made by Sc.warm a piece at a time: build pauses at `pause()` while it runs as warm's coroutine)
   local buildCo = nil
@@ -676,36 +685,55 @@ return function(mod, deps)
     end
     pause()
 
-    -- the crags and boulders: lumpy rounded spires, layered, with crevices (rings of vertices pushed
-    -- in and out by noise), and low boulders
+    -- the crags and boulders: cut faces round them (each its own number, turned and worn apart), stepped
+    -- back in beds as they rise, broken tops; lit by the faces' own slopes
     do
       local v = {}
-      local function crag(x, z, rb, h, seed, lean)
-        local SEG, ROWS = 14, 11
+      local function crag(x, z, rb, h, seed, lean, small)
+        local SEG, ROWS = small and 10 or 18, small and 6 or 12
         local y0 = groundY(x, z) - 0.3
-        local function at(i, row)
-          local a = 2 * pi * i / SEG
-          local t = row / ROWS
-          -- (rounded toward the top, bulging in lumps, ridged in layers, a crevice here and there)
-          -- (a rounded dome: wide up most of its height, curving in over the top)
-          local shape = (1 - t ^ 3.2) ^ 0.45 * (0.7 + 0.55 * noise(a * 1.7 + seed, t * 2.2 + seed))
-            * (1 + 0.18 * sin(t * pi * 1.3 + seed))
-          local ridge = 1 + 0.06 * sin(t * 15 + seed) + 0.05 * sin(a * 5 + seed * 3)
-          local crev = 1 - 0.18 * max(0, sin(a * 3 + seed * 1.7) - 0.75) * 4
-          local rr = rb * shape * ridge * crev
-          if row == ROWS then rr = 0 end
-          local lx = lean * t * t * h * 0.15
-          return x + rr * cos(a) + lx, y0 + h * t, z + rr * sin(a), cos(a), 0.25 + 0.6 * t, sin(a), a
+        local sides = 5 + floor(hash(floor(seed * 7), 96) * 4)
+        local turn, beds = hash(floor(seed * 7), 97) * 6, 3 + floor(hash(floor(seed * 7), 98) * 3)
+        local squash = 0.75 + 0.5 * hash(floor(seed * 7), 99)
+        local U = max(1, floor(rb * 6.3 / 4 + 0.5))   -- (whole turns of the texture, so it meets itself)
+        local grid = {}
+        for row = 0, ROWS do
+          local t = min(1, row / (ROWS - 1))   -- (the last row closes the top over)
+          local line = {}
+          grid[row] = line
+          for i = 0, SEG do
+            local a = 2 * pi * (i % SEG) / SEG
+            local ca, sa = cos(a), sin(a)
+            -- (the flat faces: the distance out to a polygon's side, its corners worn)
+            local w = 2 * pi / sides
+            local f = (a + turn + 0.35 * sin(a * 2 + seed)) % w - w / 2
+            local cut = 0.35 + 0.65 * cos(w / 2) / cos(f)
+            local lump = 0.72 + 0.56 * noise(ca * 1.6 + seed + 9, sa * 1.6 + t * 1.5 + seed)
+            local b = t * beds + 0.35 * noise(ca * 1.2 + seed, sa * 1.2 + 7)
+            local step = floor(b)
+            local ledge = 1 - 0.13 * step - 0.10 * max(0, (b - step) - 0.7) / 0.3 + 0.10 * (hash(step + floor(seed * 7), 100) - 0.5)
+            local top = 1 - max(0, t - 0.8) / 0.2 * (0.12 + 0.4 * noise(ca * 2 + seed * 2, sa * 2))
+            local rr = row == ROWS and 0 or rb * cut * lump * ledge * top
+            local peak = 1 + (t > 0.6 and row < ROWS and 0.5 * (noise(ca * 1.7 + seed * 3, sa * 1.7) - 0.5) * (t - 0.6) / 0.4 or 0)
+            line[i] = { x + rr * ca * squash + lean * t * t * h * 0.15, y0 + h * t * peak, z + rr * sa / squash }
+          end
+        end
+        local function P(i, row, nx, ny, nz)
+          local p = grid[row][i]
+          local shade = 0.82 + 0.3 * noise(p[1] * 0.7 + seed, p[2] * 0.7)
+          return lv(p[1], p[2], p[3], i / SEG * U, -p[2] / 4, nx, ny, nz, CRAG[1] * shade, CRAG[2] * shade, CRAG[3] * shade)
         end
         for i = 0, SEG - 1 do
           for row = 0, ROWS - 1 do
-            local function P(ii, rr2)
-              local px, py, pz, nx, ny, nz, a = at(ii, rr2)
-              local shade = 0.8 + 0.35 * noise(a * 3 + seed, py * 0.6)
-              return lv(px, py, pz, (ii / SEG) * rb * 1.6, -py / 3, nx, ny, nz,
-                CRAG[1] * shade, CRAG[2] * shade, CRAG[3] * shade)
-            end
-            quad(v, P(i, row), P(i + 1, row), P(i + 1, row + 1), P(i, row + 1))
+            local A1, B1, C1, D1 = grid[row][i], grid[row][i + 1], grid[row + 1][i + 1], grid[row + 1][i]
+            local ux, uy, uz = C1[1] - A1[1], C1[2] - A1[2], C1[3] - A1[3]
+            local wx, wy, wz = D1[1] - B1[1], D1[2] - B1[2], D1[3] - B1[3]
+            local nx, ny, nz = uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx
+            local l = sqrt(nx * nx + ny * ny + nz * nz) + 1e-6
+            local mx, mz = (A1[1] + C1[1]) / 2 - x, (A1[3] + C1[3]) / 2 - z
+            if (nx * mx + nz * mz) < 0 and ny < 0 or (nx * mx + nz * mz) < -l * 0.4 then l = -l end
+            nx, ny, nz = nx / l, ny / l, nz / l
+            quad(v, P(i, row, nx, ny, nz), P(i + 1, row, nx, ny, nz), P(i + 1, row + 1, nx, ny, nz), P(i, row + 1, nx, ny, nz))
           end
         end
       end
@@ -732,7 +760,7 @@ return function(mod, deps)
         local dist = A.boulderNear + (A.boulderFar - A.boulderNear) * hash(k, 89)
         local x, z = PD.x + dist * cos(ang), PD.z + dist * sin(ang)
         if not (z > PD.z + 3 and abs(x) < 9) and not (abs(x) < 7 and z > -14 and z < 8) then
-          crag(x, z, 0.5 + 1.1 * hash(k, 90), 0.6 + 1.6 * hash(k, 91), k * 2.3 + 40, 0)
+          crag(x, z, 0.5 + 1.1 * hash(k, 90), 0.6 + 1.6 * hash(k, 91), k * 2.3 + 40, 0, true)
         end
         if k % 12 == 0 then pause() end
       end
@@ -750,14 +778,27 @@ return function(mod, deps)
         local x, z = PD.x + dist * cos(ang), PD.z + dist * sin(ang)
         local r = 0.06 + 0.22 * hash(k, 94) ^ 2
         local y = groundY(x, z)
-        local top = { x, y + r * 0.45, z }
-        local n = 8
+        -- (a cut stone: a skirt of faces up to a smaller tilted top)
+        local n = 6
+        local tx, tz = (hash(k, 101) - 0.5) * r * 0.5, (hash(k, 102) - 0.5) * r * 0.5
+        local hi = r * (0.28 + 0.3 * hash(k, 103))
+        local u0 = hash(k, 104)
+        local function at(i, up)
+          local a = 2 * pi * (i % n) / n
+          local j = r * (0.75 + 0.5 * hash(k * 9 + i % n, 95)) * (up and 0.6 or 1)
+          return x + j * cos(a) + (up and tx or 0), up and y + hi * (0.85 + 0.3 * hash(k * 9 + i % n, 105)) or y - 0.02,
+            z + j * sin(a) + (up and tz or 0), a
+        end
+        local function V(i, up, nx, ny, nz)
+          local px, py, pz = at(i, up)
+          return lv(px, py, pz, u0 + px * 0.35, u0 + (pz - py) * 0.35, nx, ny, nz, CRAG[1], CRAG[2], CRAG[3])
+        end
         for i = 0, n - 1 do
-          local a0, a1 = 2 * pi * i / n, 2 * pi * (i + 1) / n
-          local j0, j1 = 0.8 + 0.4 * hash(k * 9 + i, 95), 0.8 + 0.4 * hash(k * 9 + i + 1, 95)
-          tri(v, lv(x + r * j0 * cos(a0), y, z + r * j0 * sin(a0), 0, 1, cos(a0), 0.4, sin(a0), CRAG[1], CRAG[2], CRAG[3]),
-            lv(x + r * j1 * cos(a1), y, z + r * j1 * sin(a1), 1, 1, cos(a1), 0.4, sin(a1), CRAG[1], CRAG[2], CRAG[3]),
-            lv(top[1], top[2], top[3], 0.5, 0, 0, 1, 0, CRAG[1] * 1.1, CRAG[2] * 1.1, CRAG[3] * 1.1))
+          local a = 2 * pi * (i + 0.5) / n
+          local nx, nz = cos(a) * 0.85, sin(a) * 0.85
+          quad(v, V(i, false, nx, 0.5, nz), V(i + 1, false, nx, 0.5, nz), V(i + 1, true, nx, 0.5, nz), V(i, true, nx, 0.5, nz))
+          tri(v, V(i, true, 0, 1, 0), V(i + 1, true, 0, 1, 0),
+            lv(x + tx, y + hi * 1.05, z + tz, u0 + (x + tx) * 0.35, u0 + (z + tz - y - hi) * 0.35, 0, 1, 0, CRAG[1], CRAG[2], CRAG[3]))
         end
       end
       add(v, cragImg(), 2, "stones")
@@ -1178,6 +1219,10 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     local fg = Sc.feetGlow or 1
     if fg <= 0.01 then return end
     local h = Sc.MEMBER_H * (size or 3.5)
+    if Look then
+      if not front then Look.ground(G2, clock, fg) end
+      if Look.flares(G2, h, clock, fg, front) then return end
+    end
     for i = 1, Sc.PILLARS do
       local ang = 2 * pi * (i + 0.3 * hash(i, 111)) / Sc.PILLARS
       local inFront = sin(ang) > 0
@@ -1420,6 +1465,9 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     G2.setColor(0, 0, 0, 0.45 * sk * fa)
     G2.ellipse("fill", x, groundY, bw * k * 0.42 * sk, bw * k * 0.09 * sk, 32)
     if (Sc.feetGlow or 1) > 0.01 then glow(G2, x, groundY, bw * k * 0.6, bw * k * 0.14, 1, 0.6, 0.35, 0.35 * (Sc.feetGlow or 1) * fa) end
+    -- (the energy winding round it: the half behind it here, the half in front over the sprite)
+    local rcx, rcy = x, y - bh * k * 0.5
+    if Look then Look.ribbons(G2, rcx, rcy, bw * k * 0.62, bh * k * 0.15, bh * k * 0.2, t, fa, false) end
     -- the red aura: a wide dark-red glow pass, then the bright outline, then the sprite
     local s = sil()
     if s then
@@ -1444,6 +1492,11 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     end
     -- the Dynamax cloud circling over its head
     Sc.dynaCloud(G2, x, y - bh * k, math.min(bw, bh * 1.2) * k, t, faK, pic.gmax)
+    if Look then
+      Look.ribbons(G2, rcx, rcy, bw * k * 0.62, bh * k * 0.15, bh * k * 0.2, t, fa, true)
+      Look.embers(G2, x, y, bw * k, bh * k, 26, t, fa, max(1.2, hpx * 0.006))
+      return
+    end
     -- streaks swirling round its body (arcs on an ellipse, each with a fading tail)
     G2.setLineWidth(max(1, k * 1.2))
     local cx, cy = x, y - bh * k * 0.5
@@ -1474,6 +1527,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     local box = pic.box
     local bw, bh = box[3] - box[1], box[4] - box[2]
     local ox, oy = (box[1] + box[3]) / 2, box[4]
+    if Look then Look.ribbons(G2, x, y - bh * k * 0.5, bw * k * 0.62, bh * k * 0.15, bh * k * 0.2, t, g, false, x % 7) end
     local s = sil()
     if s then
       G2.setShader(s)
@@ -1490,6 +1544,10 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         else G2.draw(pic.image, x + dd[1] * o1 * 0.6, y + dd[2] * o1 * 0.6, 0, k * fx, k, ox, oy) end
       end
       G2.setShader()
+    end
+    if Look then
+      Look.embers(G2, x, y, bw * k, bh * k, 16, t, g, max(1.2, bh * k * 0.008), 30)
+      return
     end
     -- streaks swirling round its body
     G2.setLineWidth(max(1, k * 1.2))
@@ -1609,8 +1667,12 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       G2.setBlendMode("alpha")
       G2.setShader()
     end
-    -- Dynamaxed: the cloud circling over its head (over the sprite)
+    -- Dynamaxed: the energy's near half round it, the cloud circling over its head (over the sprite)
     if g > 0 then
+      if Look then
+        local wide, tall = bw * k, (box[4] - box[2]) * k
+        Look.ribbons(G2, x, y - tall * 0.5, wide * 0.62, tall * 0.15, tall * 0.2, t, g, true, x % 7)
+      end
       local top = sy - (box[4] - box[2]) * kb
       Sc.dynaCloud(G2, sx, top, math.min(box[3] - box[1], (box[4] - box[2]) * 1.2) * kx, t + i * 1.7, g, pic.gmax)
     end
@@ -1647,8 +1709,12 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         local r1 = r0 + size * (0.25 + 0.5 * hash(i, 73)) * (1 - u * 0.6)
         local hot = hash(i, 74) > 0.6
         G2.setColor(hot and 1 or 0.95, hot and 0.75 or 0.18, hot and 0.9 or 0.45, 0.9 * (1 - u))
-        G2.setLineWidth(max(1, size * (0.012 + 0.02 * hash(i, 75)) * (1 - u)))
-        G2.line(bx + cos(a) * r0, by + sin(a) * r0 * 0.8, bx + cos(a) * r1, by + sin(a) * r1 * 0.8)
+        -- (each a splinter of light: widest near its head, drawn out to a point behind it)
+        local ca, sa = cos(a), sin(a) * 0.8
+        local w = max(1, size * (0.012 + 0.02 * hash(i, 75)) * (1 - u))
+        local rm = r0 + (r1 - r0) * 0.75
+        G2.polygon("fill", bx + ca * r0, by + sa * r0, bx + ca * rm - sa * w, by + sa * rm + ca * w,
+          bx + ca * r1, by + sa * r1, bx + ca * rm + sa * w, by + sa * rm - ca * w)
       end
       glow(G2, bx, by, size * (0.6 + 1.6 * u), size * (0.5 + 1.2 * u), 1, 0.2, 0.45, 0.6 * (1 - u))
       G2.setBlendMode("alpha")
@@ -1771,6 +1837,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
           if ok then portalShader = sh; Sc._portalInit(G2) else portalFailed = true end
         end
         motesBuild(G2)
+        if Look then Look.warm() end
       end
     end)
     return warmStep >= 4

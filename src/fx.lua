@@ -242,6 +242,15 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   end
   Fx.rockPoly = rockPoly
 
+  -- the den's own rocks and fissures (src/den_look.lua); without them the plain shapes stand in
+  local Look = Sc and Sc.look or nil
+  -- a solid cut rock r px out, turned by `turn`; false when it cannot be drawn so
+  local function stone(G2, x, y, r, seed, turn, cr, cg, cb, a, flat)
+    return Look ~= nil and Look.rock(G2, x, y, r, seed, turn, turn * 0.7 + seed, cr, cg, cb, a, flat)
+  end
+  -- (the den's rock, rose under its light)
+  local STONE = { 0.72, 0.42, 0.4 }
+
   -- a soft glow at (x, y), r px out (the caller sets the blend)
   local function glowAt(G2, x, y, r, cr, cg, cb, a)
     if a <= 0 or r <= 0 then return end
@@ -476,9 +485,13 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       if not x2 then return end
       local a = p.a * (1 - u)
       local heat = 1 - u
-      G2.setLineWidth(max(1, s))
-      G2.setColor(p.r + (1 - p.r) * heat * 0.8, p.g + (1 - p.g) * heat * 0.6, p.b + (1 - p.b) * heat * 0.3, a)
-      G2.line(x, y, x2, y2)
+      local r, g, b = p.r + (1 - p.r) * heat * 0.8, p.g + (1 - p.g) * heat * 0.6, p.b + (1 - p.b) * heat * 0.3
+      -- (a bright head, thinning to nothing behind it)
+      if not band(G2, x, y, max(1.2, s), x2 + (x2 - x) * 0.7, y2 + (y2 - y) * 0.7, 0, r, g, b, a) then
+        G2.setLineWidth(max(1, s))
+        G2.setColor(r, g, b, a)
+        G2.line(x, y, x2, y2)
+      end
       if s > 1.5 then glowAt(G2, x, y, s * 4, p.r, p.g, p.b, a * 0.35) end
     elseif kind == "ember" then
       local fl = 0.6 + 0.4 * sin(p.age * 30 + p.seed)
@@ -507,21 +520,30 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     elseif kind == "streak" then
       local x2, y2 = P(p.X - p.vx * 0.09, p.Y - p.vy * 0.09, p.Z - p.vz * 0.09)
       if not x2 then return end
-      G2.setLineWidth(max(1, s))
-      G2.setColor(p.r, p.g, p.b, p.a * sin(u * pi))
-      G2.line(x, y, x2, y2)
+      -- (a bright head, thinning to nothing behind it)
+      local w = max(1.2, s)
+      if not band(G2, x, y, w, x2 + (x2 - x) * 0.6, y2 + (y2 - y) * 0.6, 0, p.r, p.g, p.b, p.a * sin(u * pi) * 0.85) then
+        G2.setLineWidth(w)
+        G2.setColor(p.r, p.g, p.b, p.a * sin(u * pi))
+        G2.line(x, y, x2, y2)
+      end
     elseif KINDS[kind].puff then
       local sz = s * (1 + 1.8 * u)
       local a = p.a * (1 - u) ^ 1.4 * min(1, p.age / 0.06)
       local sh, tx = shader("puff"), shaders.texel
       if sh and tx then
         G2.setShader(sh)
-        G2.setColor(p.r, p.g, p.b, a)
+        -- (dust is the den's own ground, rose under its light)
+        if kind == "dust" and Look then G2.setColor(p.r * 0.98, p.g * 0.62, p.b * 0.78, a * 0.85)
+        else G2.setColor(p.r, p.g, p.b, a) end
         G2.draw(tx, x, y, p.rot * 0.15, sz * 2, sz * 2, 0.5, 0.5)
         G2.setShader()
       else
         glowAt(G2, x, y, sz * 1.6, p.r, p.g, p.b, a)
       end
+    elseif (kind == "debris" or kind == "chunk") and stone(G2, x, y, max(1.5, s * 1.25), p.seed, p.rot, p.r * 1.4, p.g, p.b * 1.15,
+        p.a * min(1, (1 - u) * 4)) then
+      return
     elseif kind == "debris" or kind == "chunk" or kind == "shard" then
       local n = kind == "shard" and 3 or 6
       for j = 0, n - 1 do
@@ -632,6 +654,9 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
         elseif d.kind == "frost" then
           groundPatch(G2, d.X, d.Y, d.Z, d.R * grow, d.seed, 0.8, 0.92, 1, 0.42 * a)
           groundPatch(G2, d.X, d.Y, d.Z, d.R * 0.55 * grow, d.seed + 1, 0.95, 1, 1, 0.35 * a)
+        elseif d.kind == "crack" and Look then
+          -- (its light fades sooner than it closes)
+          Look.star(G2, d.X, d.Z, d.R, d.seed % 97, grow, a, max(0, 1 - (now - d.t0) / min(6, d.life * 0.9)) ^ 0.7)
         elseif d.kind == "crack" then
           groundPatch(G2, d.X, d.Y, d.Z, d.R * 0.4 * grow, d.seed, 0.08, 0.06, 0.05, 0.55 * a)
           G2.setColor(0.05, 0.04, 0.03, 0.85 * a)
@@ -1206,6 +1231,40 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       end
       c.branches[#c.branches + 1] = br
     end
+    if Look then
+      -- the same line for a real fissure (Look.crack: x, z, half its width, how far along): more jagged,
+      -- wide in its middle, thin at its ends, each branch leaving it as wide as it is there
+      local function flat(path, w0, at0, at1, seed, taper)
+        local out, n = {}, 0
+        for i = 1, #path - 1 do
+          local p, q = path[i], path[i + 1]
+          for h = 0, 1 do
+            local g = h / 2
+            local f = (i - 1 + g) / (#path - 1)
+            local jag = h == 1 and (rnd(seed, i * 3) - 0.5) * 0.34 or 0
+            out[n + 1], out[n + 2] = p[1] + (q[1] - p[1]) * g + jag, p[2] + (q[2] - p[2]) * g + jag * 0.4
+            out[n + 3] = w0 * (0.6 + 0.8 * rnd(seed, i * 5 + h)) * (taper and (1 - f) or min(1, 0.35 + f * 5) * min(1, 0.3 + (1 - f) * 4))
+            out[n + 4] = at0 + (at1 - at0) * f
+            n = n + 4
+          end
+        end
+        return out, n / 4
+      end
+      c.line, c.lineN = flat(c.main, 0.24, 0, 1, m.seed + ti * 3, false)
+      c.forks = {}
+      for b, br in ipairs(c.branches) do
+        local pts, n = flat(br, 0.15, br[1][3], min(1, br[1][3] + 0.3), m.seed + ti * 7 + b, true)
+        c.forks[b] = { pts = pts, n = n }
+      end
+      -- slabs of the crust pushed up along it
+      c.rocks = {}
+      for i = 1, 9 do
+        local p = c.main[2 + floor((i - 0.5) / 9 * (#c.main - 2))]
+        local side = i % 2 == 0 and 1 or -1
+        c.rocks[i] = { X = p[1] + side * (0.2 + 0.18 * rnd(m.seed + ti, i + 120)), Z = p[2] + 0.12 * side, at = p[3],
+          size = 0.16 + 0.26 * rnd(m.seed + ti, i + 130) ^ 1.5, seed = i * 3.1 + ti }
+      end
+    end
     m.cracks[ti] = c
     return c
   end
@@ -1245,8 +1304,17 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       local c = quakePath(m, ti, T)
       local _, _, k = P(T.X, 0, T.Z)
       local w = max(2, (k or 40) * 0.09)
-      crackLine(G2, c.main, f, w, light)
+      if c.line then
+        local glow = 0.7 + 0.3 * sin(now * 5 + ti)
+        for _, fk in ipairs(c.forks) do Look.crack(G2, fk.pts, fk.n, f, light, glow) end
+        Look.crack(G2, c.line, c.lineN, f, light, glow)
+        for _, rk in ipairs(c.rocks) do
+          local up = min(1, max(0, (f - rk.at) / 0.12))
+          if up > 0 then Fx.rock(G2, rk.X, 0, rk.Z, rk.size * (0.4 + 0.6 * up), rk.seed, light) end
+        end
+      else crackLine(G2, c.main, f, w, light)
       for _, br in ipairs(c.branches) do crackLine(G2, br, f, w * 0.6, light) end
+      end
     end
   end
   local function stepQuake(m, t, now, tick)
@@ -1586,7 +1654,9 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
             if x then
               local R = (m.from.boss and 0.4 or 0.18) * (spec.big and 1.8 or 1) * (m.big and 1.4 or 1)
               local r = R * kk
-              if sh == "rock" then
+              if sh == "rock" and stone(G2, x, y, r * 1.2, m.seed + k * 3, now * 5 + k, STONE[1], STONE[2], STONE[3], 1) then
+                -- (drawn)
+              elseif sh == "rock" then
                 for j = 0, 5 do
                   local th = now * 6 + k + j * pi / 3
                   local rr = r * (0.7 + 0.4 * rnd(m.seed + k, j))
@@ -1690,7 +1760,9 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
               local R = min(3, T.h) * (n > 1 and 0.22 or 0.42) * (m.big and 1.4 or 1)
               local r = R * kk
               local sh = spec.shape
-              if sh == "rock" or sh == "slab" then
+              if (sh == "rock" or sh == "slab") and stone(G2, x, y, r * 1.2, m.seed + k * 3, now * 1.6 + k, STONE[1], STONE[2], STONE[3], 1) then
+                -- (drawn)
+              elseif sh == "rock" or sh == "slab" then
                 for j = 0, 6 do
                   local th = now * 2 + j * 2 * pi / 7
                   local rr = r * (0.7 + 0.45 * rnd(m.seed + k, j))
@@ -1786,7 +1858,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       return true
     end
     for i = 9, #slabPts do slabPts[i] = nil end
-    local RC = { 0.4, 0.34, 0.28 }
+    local RC = Look and { 0.46, 0.27, 0.28 } or { 0.4, 0.34, 0.28 }
     -- (only the faces turned to the eye)
     if eye[2] > y1 and pt(1, x0, y1, z0) and pt(2, x1, y1, z0) and pt(3, x1, y1, z1) and pt(4, x0, y1, z1) then
       face(G2, slabPts, RC[1] * 1.15, RC[2] * 1.15, RC[3] * 1.15, 1, scale)
@@ -2044,6 +2116,10 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
   end
 
   -- points erupting from the ground round it
+  local SPIKE = { steel = { { 0.86, 0.9, 0.98 }, { 0.36, 0.38, 0.5 }, { 1, 1, 1 } },
+    root = { { 0.58, 0.4, 0.24 }, { 0.26, 0.16, 0.12 }, { 1, 0.8, 0.5 } },
+    rock = { { 0.74, 0.47, 0.45 }, { 0.3, 0.16, 0.2 }, { 1, 0.75, 0.75 } } }
+  local sp, quadPts = {}, {}
   local function drawSpikes(G2, m, t, now, layer)
     local imp = m.impact or m.len
     local sh = m.spec.shape
@@ -2062,27 +2138,58 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
           local base = foot - H * sink
           local r = S * 0.11
           local lean = (rnd(m.seed + ti, j + 30) - 0.5) * S * 0.25 + cos(th) * S * 0.12
-          local ax, ay = P(X + lean, base + H, Z)
-          local lx, ly = P(X - r, base, Z)
-          local rx, ry = P(X + r, base, Z)
-          local fx, fy, k = P(X, base, Z + r * 0.8)
-          if ax and lx and rx and fx then
-            local c1, c2
-            if sh == "steel" then c1, c2 = { 0.82, 0.86, 0.92 }, { 0.42, 0.46, 0.52 }
-            elseif sh == "root" then c1, c2 = { 0.5, 0.36, 0.2 }, { 0.28, 0.19, 0.1 }
-            else c1, c2 = { 0.62, 0.52, 0.4 }, { 0.36, 0.29, 0.22 } end
-            local sc = max(2, k * 0.08)
-            G2.setColor(c1[1], c1[2], c1[3], 1)
-            rockPoly(G2, { lx, ly, fx, fy, ax, ay }, sc)
-            G2.setColor(c2[1], c2[2], c2[3], 1)
-            rockPoly(G2, { fx, fy, rx, ry, ax, ay }, sc)
-            if sh == "steel" then
+          local steel, root = sh == "steel", sh == "root"
+          local c1, c2, c3
+          if steel then c1, c2, c3 = SPIKE.steel[1], SPIKE.steel[2], SPIKE.steel[3]
+          elseif root then c1, c2, c3 = SPIKE.root[1], SPIKE.root[2], SPIKE.root[3]
+          else c1, c2, c3 = SPIKE.rock[1], SPIKE.rock[2], SPIKE.rock[3] end
+          -- a cut spire: three rings of it (its foot, a broken shoulder, near its point), each ring its
+          -- left edge, the ridge facing the eye and its right edge; the left face lit, the right in shade
+          local _, _, k = P(X, base, Z)
+          if k then
+            local ok = true
+            for q = 0, 3 do
+              local f = q == 0 and 0 or q == 1 and 0.34 + 0.14 * rnd(m.seed + ti, j + 40) or q == 2 and 0.74 or 1
+              local wide = q == 0 and 1.15 or q == 1 and 0.78 + 0.2 * rnd(m.seed + ti, j + 50) or q == 2 and 0.3 or 0.015
+              local kink = q == 1 and (rnd(m.seed + ti, j + 60) - 0.5) * r * 0.9 or 0
+              local cx = X + lean * f + kink
+              local a1, b1 = P(cx - r * wide, base + H * f, Z)
+              local a2, b2 = P(cx - r * wide * (0.25 - 0.5 * rnd(m.seed + ti, j + 70)), base + H * (f - (q == 1 and 0.05 or 0)), Z + r * 0.8 * wide)
+              local a3, b3 = P(cx + r * wide, base + H * (f + (q == 1 and 0.06 or 0)), Z)
+              if not (a1 and a2 and a3) then ok = false; break end
+              local o = q * 6
+              sp[o + 1], sp[o + 2], sp[o + 3], sp[o + 4], sp[o + 5], sp[o + 6] = a1, b1, a2, b2, a3, b3
+            end
+            if ok then
+              local sc = max(2, k * (root and 0.05 or 0.09))
+              for q = 0, 2 do
+                local o, n = q * 6, q * 6 + 6
+                local up2 = 0.72 + 0.14 * q   -- (darker toward the ground)
+                quadPts[1], quadPts[2], quadPts[3], quadPts[4] = sp[o + 1], sp[o + 2], sp[o + 3], sp[o + 4]
+                quadPts[5], quadPts[6], quadPts[7], quadPts[8] = sp[n + 3], sp[n + 4], sp[n + 1], sp[n + 2]
+                G2.setColor(c1[1] * up2, c1[2] * up2, c1[3] * up2, 1)
+                rockPoly(G2, quadPts, sc)
+                quadPts[1], quadPts[2], quadPts[3], quadPts[4] = sp[o + 3], sp[o + 4], sp[o + 5], sp[o + 6]
+                quadPts[5], quadPts[6], quadPts[7], quadPts[8] = sp[n + 5], sp[n + 6], sp[n + 3], sp[n + 4]
+                G2.setColor(c2[1] * up2, c2[2] * up2, c2[3] * up2, 1)
+                rockPoly(G2, quadPts, sc)
+              end
+              -- the ridge between them catching the light; the shaded edge taking the den's
               G2.setBlendMode("add")
-              G2.setColor(1, 1, 1, 0.6)
-              G2.setLineWidth(max(1, k * 0.015))
-              G2.line(fx, fy, ax, ay)
+              G2.setLineWidth(max(1, k * (steel and 0.018 or 0.012)))
+              G2.setColor(c3[1], c3[2], c3[3], steel and 0.75 or 0.4)
+              G2.line(sp[3], sp[4], sp[9], sp[10], sp[15], sp[16], sp[21], sp[22])
+              G2.setColor(1, 0.2, 0.45, 0.35)
+              G2.line(sp[5], sp[6], sp[11], sp[12], sp[17], sp[18], sp[23], sp[24])
               G2.setBlendMode("alpha")
               G2.setLineWidth(1)
+              -- the ground broken round its foot
+              if Look and sink < 0.5 then
+                for q = 1, 3 do
+                  local s = r * (0.7 + 0.8 * rnd(m.seed + j, q + 80))
+                  Fx.rock(G2, X + (q - 2) * r * 1.1, foot, Z + r * (0.7 + 0.4 * rnd(m.seed + j, q + 90)), s * up, j * 5 + q, 1 - sink * 2)
+                end
+              end
             end
           end
         end
@@ -2395,6 +2502,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
             G2.setColor(0, 0, 0, 0.25 * a)
             G2.ellipse("fill", sx, sy, r * 0.8, r * 0.2, 12)
           end
+          if stone(G2, x, y, r * 1.15, j * 1.7, now * (0.5 + 0.6 * rnd(17, j)) + j, STONE[1], STONE[2], STONE[3], a) then goto next end
           for q = 0, 5 do
             local an = now * (0.8 + rnd(17, j)) + q * pi / 3
             local rr = r * (0.7 + 0.45 * rnd(19 + j, q))
@@ -2407,6 +2515,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
           G2.polygon("fill", chunkPts[1], chunkPts[2], chunkPts[3], chunkPts[4], chunkPts[5], chunkPts[6], x, y)
         end
       end
+      ::next::
     end
   end
 
@@ -3701,6 +3810,14 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     local x, y, k = P(X, Y + size * 0.3, Z)
     if not x then return end
     local r = size * 0.5 * k
+    if Look then
+      -- its shadow, soft at its edge, then the rock, sunk a little and lying flat
+      G2.setColor(0, 0, 0, 0.22 * a)
+      G2.ellipse("fill", x, y + r * 0.5, r * 1.5, r * 0.36, 20)
+      G2.setColor(0, 0, 0, 0.3 * a)
+      G2.ellipse("fill", x, y + r * 0.48, r * 1.15, r * 0.26, 20)
+      if stone(G2, x, y, r * 1.3, seed, seed * 1.9, STONE[1], STONE[2], STONE[3], a, 0.82) then return end
+    end
     local n = 11
     for q = 0, n - 1 do
       local an = q / n * 2 * pi

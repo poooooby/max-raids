@@ -142,6 +142,7 @@ return function(mod)
   local Sim = loadSibling(mod, "src/raid_sim.lua")
   local makeRewards = loadSibling(mod, "src/rewards.lua")
   local makeFx = loadSibling(mod, "src/fx.lua")
+  local makeDenLook = loadSibling(mod, "src/den_look.lua")
   local MoveFx = loadSibling(mod, "data/raid_move_fx.lua")
   local PixelFx = loadSibling(mod, "data/raid_pixelfx.lua")
   local Sounds = loadSibling(mod, "data/raid_sounds.lua")
@@ -221,7 +222,7 @@ return function(mod)
 
   local Scene = nil
   do
-    local ok, sc = pcall(makeScene, mod, { Render3d = makeRender3d, T = T })
+    local ok, sc = pcall(makeScene, mod, { Render3d = makeRender3d, DenLook = makeDenLook, T = T })
     if ok and type(sc) == "table" then Scene = sc else mod.log:warn("the den failed to build: %s", tostring(sc)) end
   end
   local Pad = makePad(mod, { T = T, cjk = cjk })

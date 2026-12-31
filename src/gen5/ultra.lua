@@ -6,6 +6,7 @@
 --   Us.battle()                  the battle running, or nil ; Us.ui: where it shows, for the world's motion
 return function(mod, H, deps)
   local Us = { worn = 0 }
+  local min, floor = math.min, math.floor
   local cur = nil   -- { spec, on (its battle has begun) }
   -- in the battle's own units (a Pokemon stands on about 8 across): the wall's distance from the
   -- middle, the sky picture's height on it, how far up the picture the wall's foot is (a painted
@@ -127,6 +128,12 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
     tbl[name] = mine
     H.atEnd(function() if tbl[name] == mine then tbl[name] = orig end end)
   end
+  -- what the move being played does to the field (nil: nothing, or an engine without it)
+  local function moveField(b)
+    local Scene = H.g5("battle.MoveScene")
+    local live = Scene and Scene.live and Scene.live(b)
+    return live and live.layers and live.layers.field
+  end
   local function install()
     if Us.installed then return true end
     local Art, Battle, Encounter = H.g5("battle.Art"), H.g5("Battle"), H.g5("Encounter")
@@ -136,7 +143,17 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) {
       -- (the game's light and its shadows are its own: made once, then told where the camera is)
       if self.place ~= b.place or self.format ~= b.format or not self.lighting then orig(self, b, time, camera) end
       self.lighting.camera = camera
+      -- (a move may put its own picture in the field's place, or wash the field in a colour)
+      local field = moveField(b)
+      if field and field.hidden then return end
       draw(camera)
+      local k = field and min(1, (field.level or 0) / 16) or 0
+      if k > 0 then
+        local G, c = love.graphics, field.color or 0
+        G.setColor(c % 32 / 31, floor(c / 32) % 32 / 31, floor(c / 1024) % 32 / 31, k)
+        G.rectangle("fill", 0, 0, 256, 192)
+        G.setColor(1, 1, 1, 1)
+      end
     end end)
     -- (from the world's white card straight into it: no opening over the field)
     patch(Encounter, "play", function(orig) return function(...)
