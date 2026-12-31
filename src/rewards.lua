@@ -55,7 +55,24 @@ return function(mod, deps)
     local ok, id = pcall(C.id, C, "items", name)
     return ok and tonumber(id) or nil
   end
+  -- WoobleDex's items by their whole names on the DS games, where the Bag's list has room for a short one
+  -- ("DynmxCrystal")
+  local LONG = { DYNAMAX_CANDY = "Dynamax Candy", MAX_MUSHROOMS = "Max Mushrooms", MAX_HONEY = "Max Honey",
+    DYNAMAX_CRYSTAL = "Dynamax Crystal", EXP_CANDY_XS = "Exp. Candy XS", EXP_CANDY_S = "Exp. Candy S",
+    EXP_CANDY_M = "Exp. Candy M", EXP_CANDY_L = "Exp. Candy L", EXP_CANDY_XL = "Exp. Candy XL" }
+  local longOf = {}
+  local function longName(id)
+    if longOf[id] ~= nil then return longOf[id] end
+    local dx, candies = Rw.dynamax(), Rw.candyIds()
+    for key, name in pairs(LONG) do
+      if id == (dx and dx.ids and dx.ids[key]) or candies and id == candies[key] then longOf[id] = name return name end
+    end
+    longOf[id] = false
+    return false
+  end
   function Rw.itemName(id)
+    local long = deps.gen4 and id ~= nil and longName(id)
+    if long then return long end
     -- a TM by its number and move, as Sword / Shield names its TRs ("TM42 Facade")
     local n = tonumber(id)
     if n and n >= TM_FIRST and n <= TM_LAST and Pokemon and Pokemon.moveFromTmItem and Rw.battle and Rw.battle.move then
@@ -240,8 +257,8 @@ return function(mod, deps)
   end
 
   -- a catch's Dynamax marks, as Sword / Shield's raid catches: a Dynamax Level by the stars, and the
-  -- G-Max Factor from a Gigantamax boss (National Dex's, when it has them, HeartGold's own there; a
-  -- record may say)
+  -- G-Max Factor from a Gigantamax boss (kept by the National Dex; on the DS games src/gen4/marks.lua
+  -- asks it, or keeps them; a record may say)
   function Rw.markDynamax(b, mon, rng)
     local dx = Rw.dynamax()
     if not dx then return end

@@ -404,6 +404,14 @@ local function body(game, log)
     U.tap(game, "r")
     U.wait(6)
     check(Dm.sel[0] == nil, "recall: R does nothing now")
+    -- (with no button to show, FireRed's R opens its Help System: closed, as it holds the game)
+    local okH, HelpUi = pcall(require, "src.ui.game3.help_system")
+    for _ = 1, 5 do
+      if not (okH and HelpUi.isOpen()) then break end
+      U.tap(game, "r")
+      U.wait(20)
+    end
+    check(not (okH and HelpUi.isOpen()), "recall: no Help System left open")
     local names = {}
     for i = 1, 4 do names[i] = Moves.displayName(cur.mon.moves[i]) end
     check(names[1] == "FLAMETHROWER", "recall: its own moves (" .. table.concat(names, ", ") .. ")")

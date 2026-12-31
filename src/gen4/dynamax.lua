@@ -56,14 +56,23 @@ return function(mod, H, deps)
   -- (the trainer classes that are no League's and count as one: the rival, Red)
   X.RIVALS = { [23] = true, [109] = true }
 
+  -- whether a battle offers Dynamax: to the player, to the foe
+  local function offers(b)
+    if not deps.awake() then return false, false end
+    local facts, mode = factsOf(b), deps.mode()
+    return R.battleAllows(mode, facts) or false, R.foeAllows(mode, facts) or false
+  end
+  function X.allowed(b)
+    local s = states[b]
+    if s then return s.allowed end
+    return (offers(b))
+  end
   function X.state(b)
     local s = states[b]
     if s then return s end
-    local facts, mode = factsOf(b), deps.mode()
-    local band = deps.awake() == true
+    local mine, foes = offers(b)
     s = { used = {}, picked = setmetatable({}, weak), fields = {}, coins = 0,
-      allowed = band and R.battleAllows(mode, facts) or false,
-      foe = band and R.foeAllows(mode, facts) or false }
+      allowed = mine, foe = foes }
     if s.foe then
       local party = b.trainer.party or {}
       local i = R.aceIndex(party, function(m) return type(m) == "table" and (m.hp or 0) > 0 and not m.egg end)
@@ -634,6 +643,7 @@ return function(mod, H, deps)
     end end)
 
     if deps.look then deps.look.install(patch, Battle) end
+    H.dynamaxOnly(Battle, X.allowed)
     return true
   end
 

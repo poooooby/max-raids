@@ -55,17 +55,28 @@ return function(mod, H, deps)
     [54] = true, [55] = true, [56] = true, [78] = true, [79] = true, [80] = true, [81] = true, [89] = true, [100] = true,
     [37] = true, [38] = true, [40] = true, [47] = true, [82] = true, [101] = true }
 
-  function X.state(b)
-    local s = states[b]
-    if s and s.script == b.fightId then return s end
+  -- whether a battle offers Dynamax: to the player, to the foe
+  local function offers(b)
+    if not deps.awake() then return false, false end
     local league = false
     for _, t in ipairs({ b.opponent or {}, b.partner or {} }) do if X.LEAGUE[t.class or -1] then league = true end end
     local facts = { wild = b.kind == "wild", classes = { league and "LEADER" or "" }, kinds = {},
       flags = { link = (b.duel or b.tape) and true or nil, oldManTutorial = b.kind == "tutorial" or nil,
         battleTower = b.facility and true or nil }, spot = deps.spot and deps.spot() or false }
-    local mode, band = deps.mode(), deps.awake() == true
+    local mode = deps.mode()
+    return R.battleAllows(mode, facts) or false, R.foeAllows(mode, facts) or false
+  end
+  function X.allowed(b)
+    local s = states[b]
+    if s and s.script == b.fightId then return s.allowed end
+    return (offers(b))
+  end
+  function X.state(b)
+    local s = states[b]
+    if s and s.script == b.fightId then return s end
+    local mine, foes = offers(b)
     s = { script = b.fightId, used = {}, picked = setmetatable({}, weak), fields = {}, coins = 0,
-      allowed = band and R.battleAllows(mode, facts) or false, foe = band and R.foeAllows(mode, facts) or false }
+      allowed = mine, foe = foes }
     if s.foe then
       local party = b.foes or {}
       local i = R.aceIndex(party, function(m) return type(m) == "table" and (m.hp or 0) > 0 and not m.egg end)
@@ -502,6 +513,7 @@ return function(mod, H, deps)
         return r
       end end)
     end
+    H.dynamaxOnly(Battle, X.allowed)
     return true
   end
 
