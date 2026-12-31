@@ -72,6 +72,9 @@ check(U.gearHost() == false, "(and follows it)")
 -- the button
 local s = b.state({})
 check(s and s.label == "DYNAMAX" and s.armed == false, "the button shows, unlit")
+U.dexDrives = function() return true end
+check(b.state({}) == nil, "WoobleDex's button has it: none of ours")
+U.dexDrives = nil
 check(providers.card[ID](1, {}) == nil, "no Max Move cards before Dynamax is picked")
 check(b.press({}) == true and picked, "a press picks Dynamax")
 check(b.state({}).armed == true, "the button is lit")

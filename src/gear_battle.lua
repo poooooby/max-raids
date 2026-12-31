@@ -32,6 +32,8 @@ return function(mod, deps)
 
   local buttonOut = {}
   local function buttonState()
+    -- (WoobleDex's button has Dynamax among its own: the Gear shows one button, and that is it)
+    if U.dexDrives and U.dexDrives() then return nil end
     if not U.buttonShown() then return nil end
     buttonOut.label, buttonOut.armed, buttonOut.type = T("DYNAMAX"), U.dynamaxPicked(), nil
     return buttonOut

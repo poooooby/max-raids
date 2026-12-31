@@ -1,4 +1,4 @@
--- Driver: the raid's battle log, on a Gen 3 game or HeartGold / SoulSilver. Three turns are played
+-- Driver: the raid's battle log, on any of the games. Three turns are played
 -- (their events counted against the log's rows); START opens it in the commands and in the middle of a
 -- turn (the turn waits, then goes on), a tap on its button too; the turns stepped, scrolled, shut; the
 -- time and garbage of a draw; a portrait window. Shots b*.png.
@@ -9,7 +9,8 @@ local function body(game, log)
   local U = require("tests.drivers.util")
   local version = os.getenv("POKEPORT_VERSION") or "emerald"
   local ds = version == "heartgold" or version == "soulsilver"
-  if not ds then require("mods.max_raids.tests.drivers.no_companion")() end
+  local unova = version == "black" or version == "white"
+  if not ds and not unova then require("mods.max_raids.tests.drivers.no_companion")() end
   local dir = os.getenv("SHOT_DIR") or "."
   local fails = 0
   local function check(ok, what)
@@ -48,6 +49,8 @@ local function body(game, log)
     game:applyOptions()
     game:place()
     game.fade, game.areaTimer = nil, 0
+  elseif unova then
+    require("mods.max_raids.tests.drivers.bw_world").start(game, { level = 60 })
   else
     if not waitFor(function() return game.phase == "boot" and game.boot end, 900) then return check(false, "boot") end
     game:_handleBootAction({ action = "new_game", name = "DS", gender = 0 })

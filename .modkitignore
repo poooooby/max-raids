@@ -115,3 +115,4 @@ tests/drivers/bw_dmax_probe.lua
 tests/drivers/bw_ultra_probe.lua
 tests/drivers/bw_bosses_probe.lua
 tests/drivers/ds_marks_probe.lua
+tests/drivers/gimmick_rule_probe.lua

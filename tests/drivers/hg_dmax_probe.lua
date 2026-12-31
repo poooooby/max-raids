@@ -143,7 +143,9 @@ local function body(game, log)
     shot("d02_moves")
     local base = b.moves[1].name
     check(X.offered(b), "Dynamax is offered")
-    local B = L.BUTTON
+    -- (WoobleDex's button holds Dynamax among its own when it is there: 14, 168, 24 high)
+    local B = L.offered(b) and L.BUTTON or { x = 14, y = 168, w = 40, h = 24 }
+    log("the button is " .. (L.offered(b) and "ours" or "WoobleDex's"))
     b:mousepressed((B.x + B.w / 2) * 2, (B.y + B.h / 2) * 2, 1)
     check(X.picked(b) and b.moves[1].name ~= base, "a tap picks it: " .. base .. " -> " .. b.moves[1].name)
     U.wait(5)

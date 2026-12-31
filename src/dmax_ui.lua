@@ -1670,6 +1670,7 @@ vec4 effect(vec4 color, Image tex, vec2 tc, vec2 sc) { return vec4(color.rgb, Te
     local Ui = E.Ui
     local mode = Ui and Ui._mode
     if mode == "bag" or mode == "party" then return true end
+    if U.helpOpen() then return true end   -- (FireRed / LeafGreen's Help)
     if Ui and Ui._caughtDexScene ~= nil then return true end
     if isOpen(E.PartyMenu) or isOpen(E.BagMenu) or isOpen(E.Summary) or isOpen(E.Naming) then return true end
     local Stack = E.Stack
