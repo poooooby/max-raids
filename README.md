@@ -1,16 +1,18 @@
 ![Galar Rising](assets/Galarrising.png)
 
 *Sword and Shield's Max Raid Battles and Ultra Sun and Moon's Ultra Wormholes in Ruby, Sapphire,
-Emerald, FireRed and LeafGreen.*
+Emerald, FireRed and LeafGreen, with a preview for HeartGold, SoulSilver, Black and White.*
 
-A mod for [Gen1Recomp](https://github.com/bryanthaboi/gen1recomp)'s Generation 3 games. After your
-first Gym Badge, Pokémon Dens appear along the routes. Choose four of your Pokémon, battle a giant
-Dynamax or Gigantamax Pokémon in 3D, then try to catch it. After your eighth, Ultra Wormholes open
-too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beasts.
+A mod for [Gen1Recomp](https://github.com/bryanthaboi/gen1recomp). After your first Gym Badge,
+Pokémon Dens appear along the routes. Choose four of your Pokémon, battle a giant Dynamax or
+Gigantamax Pokémon in 3D, then try to catch it. After your eighth, Ultra Wormholes open too: ride
+Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beasts.
 
 > [!NOTE]
 > **Requires [WoobleDex](https://github.com/poooooby/national_dex_gen3) 1.19.5 or newer and
-> [WoobleSpritePack](https://github.com/poooooby/g9-battle-sprites-gen3)** on the Generation 3 games.
+> [WoobleSpritePack](https://github.com/poooooby/g9-battle-sprites-gen3)** on Ruby, Sapphire, Emerald,
+> FireRed and LeafGreen.
+> HeartGold, SoulSilver, Black and White need no other mod.
 
 ## 📸 Showcase
 
@@ -26,7 +28,7 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
 
 *Pick your four and the giant bursts in.*
 
-<p align="center"><img src="assets/gdenui.png" width="760" alt="The battle menu: Torchic's Max Moves against a Dynamax Tentacool, with the DYNAMAX button"></p>
+<p align="center"><img src="assets/gdenui.png" width="760" alt="The battle menu: Swampert's Max Moves against Gigantamax Charizard, with the DYNAMAX button"></p>
 
 *Choose a move for each of your four, or Dynamax one of them.*
 
@@ -110,6 +112,10 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
   the giant bursts out of a giant ball. Its moves become Max Moves, with their weather, terrain
   and stat changes. A Pokémon with the Gigantamax Factor Gigantamaxes and uses its G-Max Move. A
   Dynamaxed Pokémon glows red under a drifting Dynamax pattern.
+- 🔀 **Dynamax alongside Mega Evolution, Z-Moves and Tera:** with WoobleDex, one Pokémon can use
+  several of them in a battle, each once and one at a time. The order matters: Mega Evolution, Ultra
+  Burst and Tera last the whole battle, so a Pokémon that has used one can't Dynamax afterwards. In a
+  double battle, each of your two Pokémon can use its own.
 - 🌦️ **Weather and terrain you can see:** in the game's own battles, rain, harsh sunlight, a
   sandstorm or hail stays on screen while it lasts, and a terrain lights the ground under each
   Pokémon. When a Max Move brings the weather, the game's own weather animation plays at once.
@@ -131,9 +137,11 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
   overworld.
 - 🎵 **Original raid music** for dens, battles and catches.
 - 🏆 **14 achievements** when Recomp Achievements is installed.
-- 🧭 **HeartGold, SoulSilver, Black and White (preview):** dens and raids, Dynamax in Gym, League and rival battles,
-  and Ultra Wormholes, with the Pokémon those games have. It needs no other mod. Expect rough edges
-  while Gen1Recomp's support for these games grows.
+- 🧭 **HeartGold, SoulSilver, Black and White (preview):** dens and raids, Dynamax in Gym, League and
+  rival battles, and Ultra Wormholes, with the Pokémon those games have. Adding a WoobleDex version
+  that supports these games brings all 37 Gigantamax Pokémon and the Ultra Beasts, and lets you use
+  the Dynamax Candies, Max Mushrooms and Dynamax Crystals you win. Expect rough edges while
+  Gen1Recomp's support for these games grows.
 - 🧩 **Other mods can add their own raids:** see [the Raid API](docs/RAID_API.md).
 
 ## ⚙️ Options
@@ -149,6 +157,8 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
 | PERF.OVERLAY | Shows frame times in a den, for reporting slowdowns. |
 | LANGUAGE | English (default), Japanese, Portuguese, Spanish, German, or CUSTOM (your own translation file). |
 
+KANTO GEAR and BATTLE PAD aren't in the options on HeartGold, SoulSilver, Black and White.
+
 ## 🎮 Controls
 
 - **A** picks, **B** goes back, and the **D-pad** moves the cursor.
@@ -162,8 +172,8 @@ too: ride Solgaleo or Lunala through Ultra Space to the worlds of the Ultra Beas
   DYNAMAX button shows what to press: the key R is bound to when you last used the keyboard (**E**
   unless you changed it), **R** on a controller or the touch screen. **A**, **B** or a tap skips the
   Dynamax scene.
-- With WoobleDex 1.26.1 or newer, WoobleDex draws the DYNAMAX button in the look of its own
-  Mega Evolution, Z-Move and Tera buttons.
+- With the latest WoobleDex, one button holds Dynamax, Mega Evolution, Z-Moves and Tera: **L** moves
+  between the ones your Pokémon can use, and **R** picks the one shown or puts it back.
 - Every button can also be tapped.
 
 ## 📦 Install
